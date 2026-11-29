@@ -518,15 +518,15 @@ details.fold .fold-body {
 <div class="wrap">
 <article class="card">
 <header class="header">
-<div class="meta"><span class="badge topic">π 系列</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2611.34280" rel="noopener noreferrer" target="_blank">arXiv 2611.34280</a></span><span class="badge">深读</span></div>
+<div class="meta"><span class="badge topic">交互表示与组合泛化</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2611.34280" rel="noopener noreferrer" target="_blank">arXiv 2611.34280</a></span><span class="badge">深读</span></div>
 <h1>深读｜Escapingthe instruction blackhole of vision-language-action policies via optimal-transport wormholes</h1>
 <div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2611.34280" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
 </header>
 <section class="section"><h2>问题</h2><ul>
-<li>现有 VLA 通常按“整段 episode 使用固定指令”的静态模仿数据训练；一旦机器人运动、末端位姿和历史动作已经暴露正在执行的任务，语言就可能成为冗余条件。此后即使用户更换指令，策略仍会完成旧任务或冻结，作者将其称为“指令黑洞”。</li>
-<li>这一失败并不等同于看不见指令：在论文案例中，切换前最后一次查询时，动作 query 对指令的注意力仍为初始时的 92%，但策略仅表达所需重定向的 0.13；问题是指令“被读取但未被用于动作”。</li>
-<li>作者证明，进入“承诺区域”后，静态模仿目标无法区分听从语言的策略和忽略语言的策略；因此，仅增加同分布的单指令示范、在推理时强化提示，或在高层重新规划，都不能保证低层策略响应中途切换。</li>
-<li>研究设定是在 LIBERO 仿真操控任务中，对冻结且不修改权重的 $\pi_0$、$\pi_{0.5}$ 做闭环中途换指令；目标是无需切换示范或权重访问，通过状态重定位恢复新任务执行，并进一步验证能否把这种能力蒸馏回策略。</li>
+<li>现有 VLA 通常在“整段 episode 指令固定”的静态模仿数据上训练；一旦机械臂运动、历史动作和视觉状态已经暴露原任务，语言便成为冗余条件，策略可能继续完成旧任务，而不是响应执行中途的新指令。</li>
+<li>作者将这种失败称为“指令黑洞”：新指令可能被旧任务捕获、使策略冻结，或虽成功改向却造成动作突变；它不是简单的语言注意力不足，因为模型仍可能关注指令，却没有把它传递到动作。</li>
+<li>论文研究 LIBERO 中的闭环、中途任务切换，覆盖 OpenPI 的 π0 与 π0.5。Wormhole 作为免训练外挂，不访问或修改基础策略权重；另有一个使用切换数据重新训练 π0.5 的蒸馏版本。</li>
+<li>作者目标是量化静态模仿学习的条件遵循盲区，并在没有人工切换示范的情况下，把已经“承诺”旧任务的机器人可靠、平滑地迁移到新任务的吸引域。</li>
 </ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
   <div class="arch-figure-bar">
     <span class="arch-badge">📐 论文原版模型结构图（Figure 1）</span>
@@ -541,57 +541,60 @@ details.fold .fold-body {
   <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 1 Caption）</summary><div class="arch-cap-text">\textbf{The instruction black hole and the \ours{} escape.} (a) $\pi_{0.5}$ on LIBERO is told to fetch the bowl on the stove (A); at $t_s=32$ (star), with the arm at A, it is told to fetch the identical bowl on the wooden cabinet (B). The policy keeps the old task and carries A to the plate (frame $t=109$ and the end-effector path; white: before the switch). The instruction is read but not used: at the last query before the switch the action queries still give it 92\% of the attention they gave it at $t=0$ (Fig.). Beyond the horizon $t_h=10$, 30--40 steps before the grasp (Fig.(a)), vanilla $\pi_{0.5}$ is captured in 71.9\% and freezes in 26.9\% of the committed switches. (b) \ours{} at the switch, drawn in the scene: (1) the policy&#x27;s continuations of the old task lead to A; (2) optimal transport between these exits and approach-phase states of successful executions of B selects the far mouth $y^*$ (violet star), and a rate-limited traversal carries the arm there (tube: schematic; translucent: the arm when it is handed back); (3) the unmodified policy, queried under the new instruction, grasps B (orange). (c) The same switch with \ours{}, from the same state and noise seed as (a): B ends on the plate, without resetting the arm. Committed-switch success on the test split rises from 1.2\% to 93.1\% on $\pi_{0.5}$ and from 0\% to 93.1\% on $\pi_0$, with no capture (Table; retreat-and-restart, which resets the arm, reaches 90.0\% and 83.8\%), and reaches 92.1\% for a $\pi_{0.5}$ trained on the switching data of a relocation teacher, with no plug-in at test time (see ``Distilling the wormhole into the policy&#x27;&#x27;).</div></details>
 </div>
 <ul>
-<li>作者先定义可测量的“指令黑洞”：传输比 $\rho_\theta$ 衡量动作变化沿正确重定向方向表达了多少，低于阈值的状态构成黑洞，其边界对应事件视界；行为上则区分旧任务捕获、冻结和动作剧烈不连续的“潮汐撕裂”。</li>
-<li>理论上，若执行状态 $\chi$ 已唯一决定示范中的指令，则在该承诺区域内有 $I(A;L\mid\chi)=0$；将策略替换为忽略当前语言、只根据状态推断任务的“失聪策略”，模仿损失保持不变。反过来，只要把机器人送入新任务的承诺区域，原有任务惯性也会把它锁定在新任务上。</li>
-<li>Wormhole 在切换时打开两个“入口”：一端从冻结的基础策略采样旧任务的后续轨迹，估计旧任务将把机器人带往何处；另一端收集新指令成功轨迹中、抓取前接近阶段的候选状态。</li>
-<li>模块使用带熵正则的最优传输，将旧任务延续轨迹的出口与新任务候选入口配对，代价考虑从候选状态完成新任务的预计时间；传输耦合据此确定目标状态 $y^*$ 和重定位方向。</li>
-<li>执行器随后采用限速的“张爪—抬升—平移—落定”轨迹，把机械臂移动到 $y^*$；到达后将控制权交还给原始策略，并仅把指令切换为新任务。基础策略权重、动作专家及推理机制均不修改。</li>
-<li>论文还探索训练时蒸馏：用迁移教师自动生成中途切换轨迹，再训练带 <code>[LOC]</code> grounding token 的 $\pi_{0.5}$，使语言先定位目标、动作只能通过该 token 接收指令信息，从而在测试时移除 Wormhole 插件。</li>
+<li><strong>黑洞度量</strong>：定义指令传输率 \(\rho_\theta\)，测量切换指令在正确重定向方向上实际传递到动作的比例；沿旧任务轨迹首次进入低传输区域的时刻被定义为“事件视界”。行为层面则扫描切换时刻，统计逃逸、旧任务捕获、冻结和动作突变。</li>
+<li><strong>不可辨识性分析</strong>：在静态示范的“已承诺区域”内，执行状态 \(\chi\) 已能唯一推断指令，因此给定 \(\chi\) 后动作与语言条件互信息为零。作者证明，此时读取语言的策略与“失聪”策略可以取得完全相同的模仿损失；增加同分布静态示范并不能消除该平坦方向。</li>
+<li><strong>Wormhole 两端状态构造</strong>：切换发生后，一端从基础策略采样原任务的多条预测续行，估计旧任务将机器人带往哪里；另一端收集新任务成功轨迹中、抓取前 approach 阶段的候选状态，并依据经该状态完成新任务的预计时间加权。</li>
+<li><strong>最优传输匹配</strong>：用熵正则最优传输耦合旧任务续行终点与新任务 approach 状态，选出新任务侧的“远端洞口” \(y^*\) 及迁移方向。这里转译的是“语言到状态空间几何”，而不是继续放大语言提示或直接插值两个动作块。</li>
+<li><strong>限速重定位与交还</strong>：外挂控制器依次执行张开夹爪、抬升、自由空间平移和稳定落位，将机械臂带到 \(y^*\)；随后在新指令下把控制权交回未经修改的基础策略。方法利用的正是原本造成黑洞的状态承诺：进入新任务吸引域后，策略会沿新任务继续执行。</li>
+<li><strong>蒸馏版本</strong>：作者还用重定位教师自动产生中途切换轨迹，以 589 个 episode 训练带 <code>[LOC]</code> grounding token 的 π0.5；指令对动作的影响被限制为经 <code>[LOC]</code> 传递，从而让“是否使用指令”可以被显式检验。</li>
 </ul></section><section class="section"><h2>实验与结果</h2><ul>
-<li>在测试集的已承诺切换上，直接更换指令时，$\pi_0$ 成功率为 0%，$\pi_{0.5}$ 为 1.2%；Wormhole 将两者都提升到 93.1%，且没有出现继续完成旧任务的 capture。</li>
-<li>对 $\pi_{0.5}$ 的已承诺切换，原策略 71.9% 被旧任务捕获、26.9% 冻结、仅 1.2% 成功。论文测试的推理时补救方法最高仅达到 11.2%，只在动作空间做桥接的方法最高为 33.1%，明显低于状态重定位。</li>
-<li>脚本化“退回初始位姿再重启”在 $\pi_0$ 和 $\pi_{0.5}$ 上分别达到 83.8% 和 90.0%；Wormhole 分别达到 93.1% 和 93.1%，同时动作不连续性约为该回撤基线的五分之一，并且不依赖规范化重置位姿。</li>
-<li>黑洞会在物理抓取前较早出现：空间任务对中，两种策略在 episode 起点切换时共成功 80/80 次，但延迟 15 个控制步、距夹爪闭合仍有约 20–40 步时，只成功 2/80 次。LIBERO-Goal 上，$\pi_{0.5}$ 在起点切换全部成功，延迟 20 步时为 12/48，延迟 60 步后仅为 1/48。</li>
-<li>迁移教师共生成 589 个无需人工示范的切换 episode。蒸馏后的 $\pi_{0.5}$ 不使用测试时插件即可完成 92.1% 的已承诺测试切换，高于相同数据上的普通行为克隆 85.2%；其 <code>[LOC]</code> 目标指向率为 1.00，而公开策略为 0.22。开发集上隐藏 <code>[LOC]</code> 后，已承诺切换成功率由 91%–96% 降至 5%–20%，支持该接口确实在传递指令。</li>
-<li>所有方法采用成对反事实比较，即从相同初始状态出发；方法选择先在开发集固定，测试集仅运行一次。原文对比例报告 95% Wilson 区间，但所给节选未包含完整表格和各数字的具体区间。</li>
+<li><strong>黑洞随执行进度快速形成</strong>：在两个布局相同、仅目标碗位置不同的 LIBERO-Spatial 任务上，π0 与 π0.5 对 episode 开始时的切换共成功 <strong>80/80</strong>；仅晚 15 个控制步后，成功降至 <strong>2/80</strong>。在 LIBERO-Goal 上，π0.5 起始切换全部成功，控制步 20 时仅 <strong>12/48</strong>，控制步 60 后仅 <strong>1/48</strong>。</li>
+<li><strong>已承诺切换的主结果</strong>：直接替换指令时，π0 成功率为 <strong>0%</strong>，π0.5 为 <strong>1.2%</strong>；Wormhole 将两者都提升到 <strong>93.1%</strong>，并且没有出现旧任务捕获。π0.5 的原始失败中，<strong>71.9%</strong> 被旧任务捕获，<strong>26.9%</strong> 冻结。</li>
+<li><strong>优于仅修改推理信号或动作的方案</strong>：论文中的推理时指令增强方法最高仅达到 <strong>11.2%</strong>，动作空间 bridge 最高为 <strong>33.1%</strong>。这支持作者的判断：深处于黑洞时，问题不是提示强度不足，而是策略未学会在该状态下让新条件影响动作。</li>
+<li><strong>与重置式恢复相比</strong>：脚本化“退回初始位姿再重启”在 π0、π0.5 上分别达到 <strong>83.8%</strong> 和 <strong>90.0%</strong>；Wormhole 分别达到 <strong>93.1%</strong> 和 <strong>93.1%</strong>，且动作不连续性约为前者的 <strong>1/5</strong>，不要求返回统一初始位姿。Wormhole 的重定位过程步数中位数为 <strong>43</strong>。</li>
+<li><strong>“看见指令”不等于使用指令</strong>：一个案例中，切换前最后一次查询的动作 query 对指令仍保留初始时 <strong>92%</strong> 的注意力，但传输率仅为 \(\rho_\theta=0.13\)。这直接区分了语言注意力与语言对动作的因果作用。</li>
+<li><strong>切换数据可把逃逸能力蒸馏进策略</strong>：使用教师生成的 589 个切换 episode 后，π0.5 在测试时不使用 Wormhole，也能达到 <strong>92.1%</strong> 的已承诺切换成功率；同一数据上的普通行为克隆为 <strong>85.2%</strong>。<code>[LOC]</code> 的目标指向率为 <strong>1.00</strong>，发布版策略为 <strong>0.22</strong>；在开发集屏蔽 <code>[LOC]</code> 后，成功率由 <strong>91%–96%</strong> 降到 <strong>5%–20%</strong>，说明该接口确实在传递条件，而非仅作为无效附加输入。</li>
 </ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
-<li>当前证据集中于 LIBERO 仿真、机械臂操控以及 $\pi_0$、$\pi_{0.5}$ 两个 flow-matching VLA 骨干；尚不能据此确认方法在真机接触动力学、移动操作、长时序任务或离散动作 VLA 上具有同等效果。</li>
-<li>Wormhole 不是纯语言重规划器：它需要旧任务延续样本、新任务成功执行中的接近阶段状态，以及可安全执行的状态迁移轨迹。面对未见过的新指令、候选状态库覆盖不足、动态障碍或狭窄接触空间时，OT 匹配未必能给出可达且安全的入口。</li>
-<li>“张爪—抬升—平移—落定”适用于论文中的抓取前切换，但可能破坏已经形成的接触、双手协作约束或不可逆任务进度；可继续测试接触保持约束、碰撞检查、关节可达性和任务不可逆性是否应直接进入 OT 代价。</li>
-<li>93.1% 是特定“已承诺切换”协议下的结果，而非任意开放世界语言修正的成功率。建议扩展为多次连续改令、同义或否定指令、目标暂时不可见、环境被人改变，以及切换后再次切换的闭环压力测试。</li>
-<li>蒸馏实验表明切换数据可以消除静态模仿的不可辨识性，但目前仅披露 589 个教师 episode。后续可系统扫描切换时刻、教师质量和数据量，并加入失败迁移或不可行指令，测量模型是否真正学习条件遵循，而非记住新的状态—动作捷径。</li>
+<li><strong>外推范围有限</strong>：证据来自 LIBERO 和两个 OpenPI 骨干；正文还提到三组 LIBERO suite，但所给原文片段未完整列出第三组名称与全部逐项结果。尚无真机、移动操作、长时序多阶段任务或真实用户连续改令的验证。</li>
+<li><strong>依赖新任务成功轨迹库</strong>：免训练是指不更新基础 VLA 权重，并不意味着零数据。Wormhole 需要新任务的成功执行及其 approach 状态；面对从未成功过的新技能、视觉外观大幅变化或候选状态不可达时，OT 无法凭空创造接触技能。</li>
+<li><strong>重定位安全性仍需扩大验证</strong>：当前 traversal 使用张爪、抬升、平移和落位等结构化动作。复杂障碍、持物切换、双臂约束、动态人体环境及接触过程中的改令，可能需要碰撞检测、动力学约束和物体状态共同进入传输代价。</li>
+<li><strong>成功不等于基础策略重新学会持续听令</strong>：Wormhole 有意绕过语言黑洞，把机器人送入新任务的已承诺区域；因此其高成功率主要证明状态重定位有效，而不是证明原 π0/π0.5 在交还后持续依赖新指令。</li>
+<li><strong>可继续做的实验</strong>：在同一视觉与机器人状态下随机交换目标、方向或放置终点，分别测量切换成功率、目标跟随时长和条件传输率；再把成功恢复、错误抓取和持物后改目标轨迹加入训练，检验是否能让策略在不依赖外挂重定位时持续响应条件。</li>
+<li><strong>可继续扩展接口</strong>：将 OT 候选状态从末端位姿扩展为“物体/部件状态＋接触阶段＋自由空间可达性”，并比较基于末端运动、物体目标运动和 A/F 交互几何三种代价，验证哪种表示更能迁移到未见的物体×目标组合。</li>
 </ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
-<li>平台与任务：LIBERO 仿真操控环境；正文提到两个布局相同、仅目标碗位置不同的 LIBERO-Spatial 任务，以及 LIBERO-Goal 和共三个 LIBERO suite。</li>
-<li>机器人与观测：机械臂操控；策略条件包含视觉观测、机器人本体状态、近期动作、夹爪状态和末端执行器位姿。所给节选未披露具体机器人型号、相机数量及图像分辨率。</li>
-<li>基础策略：公开的 LIBERO 微调 $\pi_0$ 与 $\pi_{0.5}$；两者使用 flow-matching 动作专家并输出动作 chunk。Wormhole 不修改策略权重，也不要求访问权重。</li>
-<li>切换协议：episode 先执行 $l_{\rm old}$，在控制步 $t_s$ 替换为不同且从初始状态可执行的 $l_{\rm new}$；只有到达新任务终态才算成功，完成旧任务或超时均算失败。</li>
-<li>对照协议：各方法从相同初始状态构造成对反事实；设计选择在开发集固定后才执行测试，测试集仅评测一次；计数区间采用 95% Wilson interval。</li>
-<li>视界扫描：空间任务对上将切换时刻从 0 扫描至 80，步长为 5。</li>
-<li>Wormhole 采样与执行：旧任务端采样 $N=16$ 条延续轨迹，并观察切换后 10 步的平均出口；使用熵正则 OT 选择新任务接近阶段入口；图示案例的限速迁移中位长度为 43 步。</li>
-<li>蒸馏数据：迁移教师自动生成 589 个切换 episode，无人工切换示范；训练带 <code>[LOC]</code> grounding token 的 $\pi_{0.5}$，测试时不使用 Wormhole。</li>
-<li>所给正文节选未披露熵正则系数、限速阈值、优化器、训练步数、GPU 配置、完整任务清单及每个测试单元的全部重复次数。</li>
+<li>平台与任务：LIBERO 操作基准；原文明确报告 LIBERO-Spatial 的同布局双碗任务对、LIBERO-Goal，以及三组 LIBERO suite 的总体评测。</li>
+<li>基础策略：公开的 OpenPI π0 与 π0.5 LIBERO 策略；Wormhole 测试时不修改基础策略权重，也不要求访问权重。</li>
+<li>控制协议：episode 先执行 \(l_{\rm old}\)，在控制步 \(t_s\) 改为 \(l_{\rm new}\)；只有达到新指令终态才计成功，完成旧任务或超时均计失败。</li>
+<li>对照协议：各方法从相同初始状态构造 paired counterfactual；所有方法选择先在开发集固定，测试集只评测一次；置信区间采用 95% Wilson interval。</li>
+<li>事件视界扫描：在 LIBERO-Spatial 任务对上，将 \(t_s\) 从 0 扫描到 80，步长为 5；无切换时，π0 对两个任务共完成 <strong>115/120</strong> 次。</li>
+<li>Wormhole 采样：旧任务侧每次采样 <strong>\(N=16\)</strong> 条策略续行；示例中用切换后 10 步的预测出口构造匹配。</li>
+<li>新任务候选：来自成功执行的抓取前 approach 阶段状态，并按从候选状态完成新任务的预计步数加权。</li>
+<li>迁移执行：张开夹爪、抬升、自由空间 transit、在目标状态附近 settle；报告的 traversal 步数中位数为 <strong>43</strong>。</li>
+<li>蒸馏数据：重定位教师生成 <strong>589 个 episode</strong>，不使用人工切换示范；训练带 <code>[LOC]</code> grounding token 的 π0.5，测试时不使用 Wormhole。</li>
+<li>所给原文片段未披露完整的相机配置、机器人具体型号、OT 正则系数、限速阈值、训练硬件与全部优化器超参数。</li>
 </ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
-<li>这篇论文没有把“中途改令失败”简单归因于语言编码不够强，而是指出静态单指令模仿存在目标函数层面的不可辨识性，并用传输比、事件视界和三类失败行为把问题变成可测量对象。</li>
-<li>它同时给出两条工程路径：部署时用外挂状态迁移绕开失聪区域，训练时用迁移教师生成切换数据、让策略本身重新学习语言条件；因此兼具诊断、推理时补救和数据闭环价值。</li>
+<li>这篇论文的价值不只在于把切换成功率提高到 93.1%，而是给“策略到底有没有遵循条件”提供了可证伪的闭环测试：在状态已暴露旧任务后更换条件，比静态准确率、训练损失或语言注意力更有诊断力。</li>
+<li>它直接使用 π0/π0.5，区分了两条互补路线：测试时通过状态空间重定位绕过条件失效，以及用同一状态对应不同目标的切换数据，让策略真正学习条件依赖。</li>
 </ul>
-<h3 class="sub">与π系列的关系</h3>
+<h3 class="sub">与本项目关系</h3>
 <ul>
-<li>本文直接以 $\pi_0$ 和 $\pi_{0.5}$ 为主要实验骨干，而非只做概念类比；Wormhole 将它们视为冻结的动作策略，通过采样其旧任务延续轨迹和改变交还状态来工作，没有改动 flow-matching 动作专家、VLM 骨干或原检查点权重。</li>
-<li>该方法与 $\pi$ 系列的 action chunk 机制有关：连续 chunk 和一致性解码有利于维持当前运动，却也可能强化已经形成的任务惯性。论文的核心判断是，进入承诺区域后，单纯重新编码或放大新指令不足以保证动作重定向。</li>
-<li>对 OpenPI 而言，Wormhole 可作为策略之外的执行 harness：包装 <code>policy inference → 旧任务 rollout 采样 → OT 目标选择 → 限速迁移 → 新指令恢复推理</code>。它也可只在训练数据生成阶段运行，再把切换能力蒸馏进 OpenPI 模型。</li>
-<li>所给原文没有报告 $\pi_0$-FAST、OpenPI 实现或 OpenPI 检查点实验，也没有证明插件可无改动适配它们；对这些变体的关系应理解为接口层面的可迁移设想，而非已验证结果。</li>
+<li>论文与 Austin 项目对“把 G 喂给策略不等于策略理解 G”的观察高度一致。这里语言指令即使仍获得较高注意力，也可能被执行状态压过；因此 G 或 A/F 接口同样需要在已经接近、抓取或持物的状态下做反向、交换和中途切换，而不能只看训练损失或起始状态成功率。</li>
+<li>Wormhole 可被视为一种状态空间版的交互接口：语言选择新任务，OT 再把意图落到可执行的 approach 状态。它与 A/F 的差别是，论文使用成功轨迹中的状态作为“新任务吸引域”，没有显式表示 A 的交互区域、F 的期望物体运动，也未验证未见物体×目标组合。</li>
+<li>对 OpenPI 执行器尤其直接：论文表明 π0/π0.5 在已承诺状态下可能忽略新条件，却能在被送入正确吸引域后可靠完成动作。这提示 G/A-F 可以同时作为策略输入和外部重定位依据，但不能据此推断 Wormhole 能创造训练中不存在的接触、抓取或放置技能。</li>
+<li>蒸馏结果也支持组合数据设计：训练集需要包含“相同或近似执行状态＋不同目标”的交叉样本。单纯增加每个物体—目标对各自独立的完整示范，仍可能让状态唯一泄露任务，无法迫使策略持续读取条件。</li>
 </ul>
-<h3 class="sub">对Austin研究的启发</h3>
+<h3 class="sub">启发</h3>
 <ul>
-<li>在 OpenPI 执行器中加入显式的“改令状态机”：记录新旧指令、切换时刻、近期末端轨迹和动作 chunk；先判断是否已进入承诺区，再决定直接换 prompt、执行状态迁移，还是安全停止，避免把所有切换都交给同一种推理路径。</li>
-<li>建立条件遵循监控，而不只看语言 attention：对同一执行状态分别查询新旧指令，计算动作 chunk 的方向差、目标相关位移或近似传输比。论文显示 attention 仍有 92% 时，正确重定向也可能只有 0.13，因此注意力权重不能单独作为“正在听指令”的证据。</li>
-<li>为引导场 $G$ 设计反事实闭环评测：固定环境状态和随机种子，在不同控制步切换目标，绘制 $P_{\rm esc}(t_s)$ 曲线，同时报告 capture、freeze、动作不连续性和新任务成功率；这比只测 episode 起点的语言条件更容易暴露事件视界。</li>
-<li>将 OT 目标选择接入安全执行层：候选入口除新任务剩余完成时间外，还可加入碰撞余量、关节极限、接触保持、路径长度和策略接管后的价值估计；若无安全可达入口，则回退到停止或回撤，而不是强制穿越。</li>
-<li>数据侧可复现“589 个教师 episode”的思路：自动覆盖视界前后和深黑洞区域，加入同场景多目标、否定修正及连续二次切换；随后比较普通行为克隆、显式 grounding token 和仅外挂 Wormhole，检验能力来自切换监督还是状态捷径。</li>
-<li>“Austin研究”的具体系统定义未在材料中提供，以上建议仅按其可能涉及 OpenPI 执行器、引导场条件遵循与 VLA 闭环评测来落地，不能据此声称本文与其已有代码或实验直接兼容。</li>
+<li><strong>建立 committed-switch 评测</strong>：分别在 approach、接触前、抓取后和持物移动阶段切换 G/A-F；统计新目标成功、旧目标捕获、冻结、错误放置和动作突变，而不是只报告 episode 起点的组合成功率。</li>
+<li><strong>做因果条件消融</strong>：从完全相同的状态和随机种子出发，对 G/F 执行置零、反向和目标交换；比较首个动作块的重定向投影、最终物体运动以及持续跟随时间。若条件只在 episode 起点有效，应能复现类似事件视界的下降曲线。</li>
+<li><strong>设计状态歧义训练数据</strong>：在同一初始场景、相同 approach 轨迹乃至相同抓取后状态下，配对不同放置目标或相反 F；加入中途改令与失败恢复，使仅看视觉和动作历史无法唯一推断任务。</li>
+<li><strong>尝试 A/F-Wormhole</strong>：用 A 产生可接近的交互区域，以 F 对候选状态按期望物体位移和方向排序，再用碰撞约束 OT 匹配当前续行与候选 approach 状态；对照仅按末端位姿匹配，检验物体级监督是否更利于跨对象迁移。</li>
+<li><strong>覆盖持物后的开放问题</strong>：专门构造“已抓到正确物体但切换放置目标”的测试。此时不应默认张开夹爪或回到初始位姿，而应在保持抓取约束下重定位，并测量是否持续朝新目标移动。</li>
+<li><strong>分离接口能力与技能支持</strong>：在已训练过接触技能的未见物体×目标组合上测试条件重组，同时单列从未训练过的接触类型。前者评估 G/A-F 的组合价值，后者用于确认接口不能替代缺失的底层技能。</li>
+<li><strong>蒸馏恢复轨迹</strong>：用几何控制器或 Wormhole 式教师自动生成“旧目标承诺状态→新目标吸引域”的恢复数据，再比较普通行为克隆、显式 grounding token 和条件—动作因果约束，检查移除 G/A-F 后性能是否显著下降。</li>
 </ul>
 <h3 class="sub">一句话总结</h3>
-<p>武汉大学、Style3D Research 与长安汽车相关团队提出免训练的最优传输 Wormhole，在 LIBERO 上把冻结 $\pi_0/\pi_{0.5}$ 的已承诺换指令成功率从 0%/1.2% 提升到均为 93.1%，并用 589 个教师切换 episode 将 $\pi_{0.5}$ 的无插件成功率训练到 92.1%。</p></div></details>
+<p>武汉大学、Style3D Research 与长安汽车等机构的作者证明静态模仿会形成中途忽略指令的“黑洞”，并以最优传输状态重定位将 π0/π0.5 的已承诺切换成功率从 0%/1.2% 提升到 93.1%，同时为 G/A-F 条件遵循和组合数据设计提供了可操作的闭环诊断范式。</p></div></details>
 <section id="paper-qa" class="qa-section" data-arxiv="2611.34280" data-title="Escapingthe instruction blackhole of vision-language-action policies via optimal-transport wormholes">
   <div class="qa-head">
     <h2 class="qa-title">🤖 AI 论文问答</h2>
