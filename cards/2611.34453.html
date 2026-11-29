@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>深读｜DynaRC</title>
+<style>
+:root {
+  --bg: #ffffff;
+  --ink: #1a1a1a;
+  --muted: #6b6b6b;
+  --line: #e6e6e6;
+  --line-soft: #f0f0f0;
+  --chip: #f3f4f6;
+  --accent: #2563eb;
+  --accent-soft: #eff6ff;
+  --card-pad: 1.1rem;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: #f5f5f4;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.wrap {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1rem 0.75rem 2.5rem;
+}
+.card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+.header {
+  padding: 1.25rem var(--card-pad) 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.55rem;
+  align-items: center;
+  margin-bottom: 0.65rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--chip);
+  color: #374151;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.badge.topic { background: #eff6ff; color: #1d4ed8; }
+.badge.arxiv a { color: inherit; text-decoration: none; }
+.badge.arxiv a:hover { text-decoration: underline; }
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.links {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.65rem;
+  align-items: center;
+}
+.qa-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+.qa-jump:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  text-decoration: none;
+}
+.links .ext-link {
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.links .ext-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.section {
+  padding: 1rem var(--card-pad) 1.05rem;
+  border-bottom: 1px solid var(--line);
+}
+.section:last-child { border-bottom: none; }
+.section h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+.section h3.sub {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: #111;
+}
+.section ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.section li { margin: 0.28rem 0; }
+.section p { margin: 0.35rem 0; }
+.section code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--line-soft);
+  padding: 0.05em 0.35em;
+  border-radius: 4px;
+}
+.section a { color: var(--accent); }
+details.fold {
+  border-bottom: 1px solid var(--line);
+  background: #fafafa;
+}
+details.fold:last-child { border-bottom: none; }
+details.fold > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0.95rem var(--card-pad);
+  font-size: 1.02rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  user-select: none;
+}
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after {
+  content: "展开";
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.12rem 0.55rem;
+  background: #fff;
+}
+details.fold[open] > summary::after { content: "收起"; }
+details.fold .fold-body {
+  padding: 0 var(--card-pad) 1.05rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* Paper Architecture Figure & Walkthrough Box */
+.arch-figure-box {
+  margin: 0.75rem 0 1.05rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.arch-figure-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+.arch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.arch-zoom-link {
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.arch-zoom-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.arch-img-wrap {
+  display: block;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  overflow: hidden;
+}
+.arch-img-wrap img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 4px;
+}
+.arch-walkthrough {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  background: #f8fafc;
+  border-left: 3px solid #2563eb;
+}
+.arch-walk-head {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e3a8a;
+  margin-bottom: 0.4rem;
+}
+.arch-walk-body ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.arch-walk-body li {
+  margin: 0.32rem 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.arch-walk-body p {
+  margin: 0.32rem 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.arch-cap-fold {
+  margin-top: 0.55rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.arch-cap-fold > summary {
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  color: #64748b;
+}
+.arch-cap-text {
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.65rem;
+  background: #f1f5f9;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+/* AI Paper Q&A Section */
+.qa-section {
+  padding: 1.15rem var(--card-pad) 1.25rem;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+}
+.qa-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  margin-bottom: 0.55rem;
+}
+.qa-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 720;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.qa-model-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.qa-paper-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #dbeafe;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 0.7rem;
+  max-width: 100%;
+  word-break: break-word;
+}
+.qa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.8rem;
+}
+.qa-chip {
+  appearance: none;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  border-radius: 999px;
+  padding: 0.28rem 0.7rem;
+  font-size: 12.5px;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+}
+.qa-chip:hover {
+  border-color: #2563eb;
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+.qa-messages {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 0.75rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 0.7rem;
+}
+.qa-msg {
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.qa-msg.assistant {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  align-self: flex-start;
+  width: 100%;
+}
+.qa-msg.user {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  align-self: flex-end;
+  max-width: 90%;
+}
+.qa-msg .qa-role {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+.qa-msg p { margin: 0.35rem 0; }
+.qa-msg p:first-child { margin-top: 0; }
+.qa-msg p:last-child { margin-bottom: 0; }
+.qa-msg ul, .qa-msg ol { margin: 0.35rem 0; padding-left: 1.2rem; }
+.qa-msg li { margin: 0.2rem 0; }
+.qa-msg h3, .qa-msg h4 { margin: 0.55rem 0 0.25rem; font-size: 0.95rem; }
+.qa-msg code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  background: #f1f5f9;
+  padding: 0.08em 0.35em;
+  border-radius: 4px;
+}
+.qa-msg pre {
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 12.5px;
+  margin: 0.45rem 0;
+}
+.qa-msg pre code { background: none; color: inherit; padding: 0; }
+.qa-msg table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5rem 0;
+  font-size: 13px;
+}
+.qa-msg th, .qa-msg td {
+  border: 1px solid #cbd5e1;
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+}
+.qa-msg th { background: #f1f5f9; font-weight: 600; }
+.qa-think-box {
+  margin-bottom: 0.45rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  padding: 0.3rem 0.55rem;
+  font-size: 12.5px;
+  color: #64748b;
+}
+.qa-think-box summary {
+  cursor: pointer;
+  font-weight: 600;
+  user-select: none;
+}
+.qa-think-content {
+  margin-top: 0.35rem;
+  white-space: pre-wrap;
+}
+.qa-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.qa-textarea {
+  width: 100%;
+  min-height: 3.4rem;
+  max-height: 9rem;
+  resize: vertical;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: #fff;
+}
+.qa-textarea:focus {
+  outline: 2px solid #bfdbfe;
+  border-color: #2563eb;
+}
+.qa-Controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.qa-opts {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.qa-opts label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+  user-select: none;
+}
+.qa-send-btn {
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 0.42rem 1rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.qa-send-btn:hover { background: #1d4ed8; }
+.qa-send-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+.footer-note {
+  margin-top: 0.85rem;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (min-width: 640px) {
+  body { font-size: 15.5px; }
+  h1 { font-size: 1.35rem; }
+  .wrap { padding-top: 1.5rem; }
+}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false},{left:'\\(',right:'\\)',display:false},{left:'\\[',right:'\\]',display:true}],throwOnError:false});"></script>
+</head>
+<body>
+<div class="wrap">
+<article class="card">
+<header class="header">
+<div class="meta"><span class="badge topic">导航</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2611.34453" rel="noopener noreferrer" target="_blank">arXiv 2611.34453</a></span><span class="badge">深读</span></div>
+<h1>深读｜DynaRC</h1>
+<div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2611.34453" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
+</header>
+<section class="section"><h2>问题</h2><ul>
+<li>4D 毫米波雷达能在单帧中测得距离、方位角、俯仰角和径向速度，并能在烟雾、弱光等恶劣可见度下工作；但其回波稀疏、方向性强，移动目标、遮挡和重复结构会造成严重的地点混淆。</li>
+<li>单帧雷达的有限视场与动态遮挡会让静态结构从描述子中消失；空单元因此不一定代表可观测自由空间，简单删除运动点也无法恢复被遮住的背景结构。</li>
+<li>序列重定位还面临地图关键帧密度、查询采样率和机器人速度不一致的问题。固定的一一帧推进可能把最新观测匹配到真实位置之前或之后，破坏“当前帧—当前位姿”的对应关系。</li>
+<li>论文研究已知地图上的真机雷达全局重定位：在线阶段仅使用4D雷达，不训练模型，不依赖里程计或跨帧点云累积；地点关联完成后，以ICP恢复最新查询帧的6自由度位姿。</li>
+<li>作者目标是同时提高动态遮挡环境下的地点识别鲁棒性，并在地图与查询不等速推进时可靠定位序列中的最新一帧。</li>
+</ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
+  <div class="arch-figure-bar">
+    <span class="arch-badge">📐 论文原版模型结构图（Figure 1）</span>
+    <a href="/assets/figures/2611.34453.png" target="_blank" rel="noopener" class="arch-zoom-link" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2611.34453.png'">🔍 点击放大查看高清原图 ↗</a>
+  </div>
+  <a href="/assets/figures/2611.34453.png" target="_blank" rel="noopener" class="arch-img-wrap" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2611.34453.png'">
+    <img src="/assets/figures/2611.34453.png" onerror="this.onerror=null;this.src='../assets/figures/2611.34453.png'" alt="DynaRC Figure 1 模型结构图" loading="lazy">
+  </a>
+  <div class="arch-walkthrough"><div class="arch-walk-head">🧭 模型结构图逐模块详解（AI 精读）</div><div class="arch-walk-body"><p>该图为论文《2611.34453》的Figure 1。</p>
+<p>图注要点：DynaRC framework for radar relocalization. Denoising and ground filtering precede Doppler-based separation of static and dynamic returns. Static returns form polar feature contexts, while per-cell static and dynamic counts determine a binary mask. Median ring keys support kd-tree retrieval, followed by masked cosine-distance reranking. The single-frame branch selects a matched keyframe index; the sequence branch combines endpoint-anchored rate alignment (ERA) voting with fine verification to select the map endpoint associated with the current scan. Pose recovery registers the current static scan to the selected keyframe and uses its map pose to recover the current 6-DoF pose.</p>
+<p>（本地 Qwen 暂不可用，本 walkthrough 为图注/方法摘录占位，待模型恢复后可用 --force 重生成模块化解读。）</p></div></div>
+  <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 1 Caption）</summary><div class="arch-cap-text">DynaRC framework for radar relocalization. Denoising and ground filtering precede Doppler-based separation of static and dynamic returns. Static returns form polar feature contexts, while per-cell static and dynamic counts determine a binary mask. Median ring keys support kd-tree retrieval, followed by masked cosine-distance reranking. The single-frame branch selects a matched keyframe index; the sequence branch combines endpoint-anchored rate alignment (ERA) voting with fine verification to select the map endpoint associated with the current scan. Pose recovery registers the current static scan to the selected keyframe and uses its map pose to recover the current 6-DoF pose.</div></details>
+</div>
+<ul>
+<li><strong>整体流程</strong>：对雷达点云去噪和地面滤除，以多普勒一致性区分静态与动态回波；静态点生成极坐标特征描述子，动静态计数生成动态掩码；随后用环键检索候选、掩码余弦距离重排，并通过单帧DynaRC或序列版Seq_DynaRC确定地图关键帧，最后将最新静态点云与该关键帧做ICP配准。</li>
+<li><strong>多普勒动态抑制</strong>：通过Doppler RANSAC估计雷达自运动，径向速度残差较小的回波作为静态一致集，其余回波提供动态证据。描述子单元仅在同时满足“存在静态点、动态点数超过下限、动态点比例超过阈值”时被屏蔽；方法不沿射线扩张遮挡，也不尝试重建被遮住的表面。</li>
+<li><strong>极坐标描述与鲁棒环键</strong>：每个极坐标单元记录静态点的最大移位高度或最大强度/RCS；每个距离环再对非零、未屏蔽单元取中值，形成用于kd-tree检索的紧凑环键。中值用于降低极端单元的影响，但作者明确指出，它不保证在结构化遮挡下保持不变。</li>
+<li><strong>有限视场精匹配</strong>：针对雷达约120°视场，描述子列移位使用空白填充而非环绕拼接。候选重排只比较查询与地图中共同有效的单元，并对可用扇区的余弦距离等权平均；若没有可用扇区，距离置为1。</li>
+<li><strong>端点锚定速率对齐（ERA）</strong>：Seq_DynaRC用“地图端点 \(e\) + 半帧单位索引跨度 \(u\)”表示一个序列假设，并强制最新查询帧始终对应端点 \(e\)。低于单位速率时可重复地图索引，高于单位速率时可跳过索引，从而适应地图与查询序列的不同推进速度。</li>
+<li><strong>候选投票与有序验证</strong>：每个查询帧先检索候选索引，早期查询和最新帧候选共同提出速率假设；索引容差投票保留获得至少半窗口支持的模型，再在端点和跨度邻域中精细搜索。验证同时检查最新帧距离、至少半窗口的有效支持、平均描述子距离，以及各帧相对最新帧不超过两列的移位一致性。</li>
+<li><strong>相对基线的改变</strong>：该方法不是在现有SLAM或VLN骨干上训练外挂模块，而是一个训练自由的雷达重定位管线。相较描述子匹配的SeqSLAM，它显式保留“最新查询—地图端点”身份，并由候选索引生成速率模型；相较依赖里程计或子地图累积的方法，它不使用在线运动估计来构造序列点云。</li>
+</ul></section><section class="section"><h2>实验与结果</h2><ul>
+<li>在4组室内外地图—查询配对上，Seq_DynaRC取得被测方法中最高的<strong>2米内条件定位成功率</strong>。这里的“条件”指对方法实际发布的定位输出统计精度，论文另行报告输出保留率，不能把它直接等同于覆盖全部查询帧的无条件成功率。</li>
+<li>在交通状况发生变化的校园道路ROAD/DYNA重访实验中，当比较各方法保留其全部已发布输出时，Seq_DynaRC的成功率达到<strong>91.8%</strong>。</li>
+<li>同一ROAD/DYNA协议下，Seq_DynaRC比使用相同DynaRC描述子进行匹配的SeqSLAM高<strong>55.0个百分点</strong>，支持了“端点锚定、候选投票和有序验证”相对于一般序列一致性搜索的增益。</li>
+<li>实验同时比较Scan Context、DynaRC的高度/强度版本、Seq_DynaRC，以及RaPlace和ReFeree的4D雷达点云适配版；RaPlace与ReFeree结果只代表论文实现的点云适配，并非其原始传感器输入条件下的外部报告数字。</li>
+<li>提供的论文原文在实验章节中途截断，未包含完整结果表、各数据集逐项成功率、5米/10米结果、输出可用率、消融实验和实测运行时间，因此无法进一步核对或罗列这些数字。</li>
+</ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
+<li><strong>正确端点受候选召回约束</strong>：序列假设的端点来自最新查询帧的候选列表；若真实端点未进入该短名单，局部精细搜索也可能无法恢复。可进一步报告候选召回率随候选数变化的曲线，并将失败拆分为检索失败、序列验证失败和ICP失败。</li>
+<li><strong>局部恒速索引模型有限</strong>：ERA在每个窗口内假设近似恒定、向前的索引推进。急停急转、频繁速度变化、倒车或反向遍历不在当前模型中得到完整处理；可测试分段仿射速率、动态规划路径或显式双向假设。</li>
+<li><strong>动态掩码不恢复遮挡结构</strong>：DynaRC只屏蔽受运动影响的单元，不推断动态物体后方的静态表面；当大面积遮挡使可比较区域过少时，地点仍可能不可辨识。可增加“有效静态覆盖率”置信度，并研究雷达射线级未知/占用建模。</li>
+<li><strong>ICP收敛不等于全局关联正确</strong>：ICP从单位变换初始化，描述子列移位没有用于初始化配准；局部收敛仍可能发生在错误地点。可比较利用描述子方位移位初始化ICP、带不确定性的鲁棒配准，以及配准残差与序列分数联合门控。</li>
+<li><strong>外推证据仍有限</strong>：实验覆盖两套雷达平台和4组地图—查询配对，但尚不足以证明对更多城市、天气、雷达型号、反向视角或长期季节变化的泛化；参考位姿还继承重建、外参标定和跨时段对齐误差。</li>
+<li><strong>评价需联合精度与可用率</strong>：条件成功率可能通过少发布困难样本而升高。后续应固定查询全集，同时报告召回—精度曲线、无输出比例、端到端定位成功率和延迟，而不只比较已发布结果中的2米成功率。</li>
+</ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
+<li><strong>平台与传感器</strong>：NTU4DRadLM使用Oculii EAGLE 4D雷达；Campus数据由RaVI-SLAM轮椅平台采集，搭载ZF FRGen21 4D雷达、RealSense D435i相机/IMU及多种LiDAR。</li>
+<li><strong>在线输入</strong>：重定位阶段仅使用4D雷达；相机、IMU和LiDAR用于离线建图、参考轨迹构建、跨时段对齐或场景展示。</li>
+<li><strong>数据配对</strong>：NTU-LOOP1以第一圈为地图、第二圈为查询；NTU的CP/SMOKE比较清晰与烟雾时段；Campus-IMR2包含重复走廊及行人遮挡；ROAD/DYNA是不同交通状况下的校园道路重访。</li>
+<li><strong>地图与参考对齐</strong>：LOOP1和IMR2由RaVI-SLAM在共同坐标系中重建；ROAD/DYNA和CP/SMOKE使用启动阶段LiDAR配准及标定后的LiDAR—雷达外参对齐不同会话。</li>
+<li><strong>真值协议</strong>：在方法输出时间戳处插值参考位置与姿态；超出参考时间范围或参考间隔超过1秒的输出被排除。定位成功按XY位置误差评估，ICP则使用三维点云恢复6自由度位姿。</li>
+<li><strong>描述子通道</strong>：根据环境使用移位高度或强度/RCS通道；同一次比较中通道保持一致。两种序列方法均使用强度版DynaRC描述子。</li>
+<li><strong>视场与候选数</strong>：雷达视场约为120°；单帧检索使用5个候选，序列分支在重排前最多检索25个候选。</li>
+<li><strong>序列接受条件</strong>：粗投票至少需要半个查询窗口支持；精验证要求最新帧距离和序列平均距离通过阈值、有效帧数至少达到半窗口，并满足相对最新帧不超过两列的描述子移位一致性。</li>
+<li><strong>位姿恢复</strong>：最新查询帧的静态点云与选中的地图关键帧执行点到点ICP；ICP从单位变换开始，不采用描述子移位初始化，只有ICP收敛后才发布位姿。</li>
+<li><strong>对照方法</strong>：Scan Context、单帧DynaRC高度/强度版本、Seq_DynaRC、RaPlace点云适配版、ReFeree点云适配版，以及使用DynaRC描述子的SeqSLAM。</li>
+<li><strong>未披露项</strong>：所提供原文未包含实验章节后半部分，因此序列窗口长度、投票容差、候选模型上限、距离阈值、动态点数/比例阈值、描述子尺寸、ICP参数、硬件配置和完整运行时间无法从当前材料核对。</li>
+</ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
+<li>这篇工作的价值不在于训练更大的地点识别网络，而在于把4D雷达特有的多普勒运动证据与“当前帧身份不丢失”的序列关联机制结合起来，直接处理动态遮挡和采样速率不一致这两个工程故障源。</li>
+<li>论文同时区分定位精度与输出可用率，并让地图端点始终对应最新观测；这一设计比只追求序列平均相似度更贴近机器人在线闭环所需的时间语义。</li>
+</ul>
+<h3 class="sub">与现有VLN/SLAM对比</h3>
+<ul>
+<li>DynaRC不是VLN或GoalNav策略：它不处理语言指令、目标语义、可行动作预测或任务级SPL，而是为已知地图提供雷达地点识别和当前6自由度位姿恢复，可作为导航系统的全局重定位模块。</li>
+<li>相较依靠视觉语义或学习式全局描述子的VLN/视觉地点识别方法，DynaRC完全训练自由，并利用毫米波雷达在烟雾和恶劣可见度下的稳定性；代价是描述能力受稀疏回波、有限视场和重复几何限制。</li>
+<li>相较典型SLAM回环检测或局部子地图匹配，Seq_DynaRC不需要里程计、视觉惯性估计或跨帧点云累积，避免局部运动误差污染序列表示；但它依赖预建关键帧地图，也没有替代连续前端里程计和地图更新。</li>
+<li>相较SeqSLAM，核心增量是端点锚定的速率参数化、候选索引容差投票和带方位移位一致性的有序精验证。它允许重复或跳过地图索引，同时保证输出位姿属于最新查询帧，而不是序列中某个不明确的时刻。</li>
+<li>工程权衡是：候选约束减少了穷举速率搜索的计算量，却使系统受最新帧候选召回率限制；动态掩码降低运动物体干扰，却可能在严重遮挡时留下过少的有效证据。</li>
+</ul>
+<h3 class="sub">对Austin启发</h3>
+<ul>
+<li><strong>空间几何表示</strong>：可把“值、可观测性、动态可信度”分开表示，而不是把空单元统一解释为自由空间。对BEV、占用网格或神经地图，可增加静态证据、动态证据和未知区域三类状态，并监控每次匹配的有效覆盖率。</li>
+<li><strong>分层规划/控制接口</strong>：让全局重定位模块输出带时间戳的最新帧位姿、匹配地图ID、序列分数和ICP质量，而不是只返回序列级地点标签；规划器可据此决定继续执行、减速收集观测或触发安全恢复。</li>
+<li><strong>跨场景泛化评测</strong>：在跨建筑、跨天气和不同运动速度实验中，显式改变地图关键帧密度与查询采样率，并分别报告固定一一推进、SeqSLAM式路径搜索和ERA的结果，以验证提升是否真正来自速率适应。</li>
+<li><strong>故障诊断</strong>：记录真实端点是否进入最新帧Top-K、粗投票支持数、精验证有效帧比例、平均描述子距离和ICP残差，从而定位失败发生在检索、时序关联还是几何配准阶段。</li>
+<li><strong>可执行扩展</strong>：可将ERA作为传感器无关的序列关联层，接入视觉、LiDAR或多模态地点描述子；先冻结原有描述子，只替换序列匹配器，测试其对不等速采样和最新帧定位误差的独立贡献。</li>
+</ul>
+<h3 class="sub">一句话总结</h3>
+<p>上海交通大学提出的训练自由DynaRC/Seq_DynaRC以多普勒动态掩码和端点锚定速率对齐实现4D雷达重定位，在4组室内外配对中取得最高的2米内条件定位成功率，并在ROAD/DYNA交通变化重访中达到91.8%，比DynaRC描述子匹配的SeqSLAM高55.0个百分点。</p></div></details>
+<section id="paper-qa" class="qa-section" data-arxiv="2611.34453" data-title="DynaRC">
+  <div class="qa-head">
+    <h2 class="qa-title">🤖 AI 论文问答</h2>
+    <span class="qa-model-badge">AI</span>
+  </div>
+  <div class="qa-paper-pill">📌 默认选中本篇：2611.34453 · DynaRC</div>
+  <div class="qa-chips">
+    <button type="button" class="qa-chip" data-q="这篇论文的核心创新和解决的痛点是什么？">这篇论文的核心创新和解决的痛点是什么？</button>
+    <button type="button" class="qa-chip" data-q="请详细讲讲它的方法模块和公式原理">请详细讲讲它的方法模块和公式原理</button>
+    <button type="button" class="qa-chip" data-q="实验是怎么设计的，关键结果提升了多少？">实验是怎么设计的，关键结果提升了多少？</button>
+    <button type="button" class="qa-chip" data-q="跟 π0 / π0.5 等主流 VLA 相比有什么异同或启发？">跟 π0 / π0.5 等主流 VLA 相比有什么异同或启发？</button>
+  </div>
+  <div class="qa-messages" id="qa-messages">
+    <div class="qa-msg assistant">
+      <div class="qa-role">AI 论文助读</div>
+      <div class="qa-body">已默认选中本篇论文<strong>《DynaRC》</strong>（arXiv: 2611.34453）并加载全文深读上下文。可点击上方快捷问题或直接输入提问，我将基于本篇论文为你解答。</div>
+    </div>
+  </div>
+  <div class="qa-input-row">
+    <textarea id="qa-input" class="qa-textarea" rows="2" placeholder="围绕本篇论文提问（Enter 发送，Shift+Enter 换行）…"></textarea>
+    <div class="qa-Controls">
+      <div class="qa-opts">
+        <label><input type="checkbox" id="qa-think"> 深度思考</label>
+        <span id="qa-status">基于本篇深读与原文回答</span>
+      </div>
+      <button type="button" id="qa-send" class="qa-send-btn">提问</button>
+    </div>
+  </div>
+</section>
+</article>
+<footer class="foot"><p class="footer-note">论文深读卡片 · 主栏始终展开 · 实验设置 / AI导读可折叠 · 内置 AI 问答</p></footer>
+</div>
+<script>
+(function(){
+  const sec = document.getElementById('paper-qa');
+  if (!sec) return;
+  const arxivId = sec.getAttribute('data-arxiv') || '';
+  const paperTitle = sec.getAttribute('data-title') || document.title || '';
+  const msgBox = document.getElementById('qa-messages');
+  const inputEl = document.getElementById('qa-input');
+  const sendBtn = document.getElementById('qa-send');
+  const thinkChk = document.getElementById('qa-think');
+  const statusEl = document.getElementById('qa-status');
+
+  const API_URL = (location.hostname === '177.2.190.33' || location.hostname === '100.101.204.97')
+    ? '/api/paper-qa'
+    : 'http://177.2.190.33/api/paper-qa';
+
+  const KATEX_OPTS = {
+    delimiters: [
+      {left: '$$', right: '$$', display: true},
+      {left: '$', right: '$', display: false},
+      {left: '\\(', right: '\\)', display: false},
+      {left: '\\[', right: '\\]', display: true}
+    ],
+    throwOnError: false
+  };
+
+  function getCardContext() {
+    const clone = document.querySelector('.card') ? document.querySelector('.card').cloneNode(true) : document.body.cloneNode(true);
+    const qa = clone.querySelector('#paper-qa');
+    if (qa) qa.remove();
+    clone.querySelectorAll('script, style').forEach(el => el.remove());
+    return (clone.innerText || clone.textContent || '').trim().slice(0, 16000);
+  }
+
+  function escHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function renderMdWithMath(raw) {
+    if (!raw) return '';
+    const mathList = [];
+    const stash = (m) => {
+      const idx = mathList.length;
+      mathList.push(escHtml(m));
+      return '@@MATH_' + idx + '@@';
+    };
+    let s = String(raw)
+      .replace(/\$\$[\s\S]+?\$\$/g, stash)
+      .replace(/\\\[[\s\S]+?\\\]/g, stash)
+      .replace(/\$[^$\n]+?\$/g, stash)
+      .replace(/\\\([\s\S]+?\\\)/g, stash);
+
+    const codeList = [];
+    s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = codeList.length;
+      codeList.push('<pre><code>' + escHtml(code.replace(/\n$/, '')) + '</code></pre>');
+      return '@@CODE_' + idx + '@@';
+    });
+
+    s = escHtml(s);
+    s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+
+    const lines = s.split('\n');
+    const out = [];
+    let inUl = false;
+    let inTable = false;
+
+    const closeLists = () => {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (inTable) { out.push('</tbody></table>'); inTable = false; }
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const trim = ln.trim();
+      if (!trim) {
+        closeLists();
+        continue;
+      }
+      if (/^@@CODE_\d+@@$/.test(trim)) {
+        closeLists();
+        out.push(trim);
+        continue;
+      }
+      if (trim.startsWith('|') && trim.endsWith('|') && trim.split('|').length > 3) {
+        if (inUl) { out.push('</ul>'); inUl = false; }
+        const cells = trim.slice(1, -1).split('|').map(c => c.trim());
+        if (cells.every(c => /^[:\-]+$/.test(c))) {
+          continue;
+        }
+        if (!inTable) {
+          out.push('<table><thead><tr>' + cells.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>');
+          inTable = true;
+        } else {
+          out.push('<tr>' + cells.map(c => '<td>' + c + '</td>').join('') + '</tr>');
+        }
+        continue;
+      } else if (inTable) {
+        out.push('</tbody></table>');
+        inTable = false;
+      }
+      const hm = trim.match(/^(#{1,4})\s+(.*)/);
+      if (hm) {
+        closeLists();
+        out.push('<h4>' + hm[2] + '</h4>');
+        continue;
+      }
+      const lm = trim.match(/^(?:[-*•]|\d+\.)\s+(.*)/);
+      if (lm) {
+        if (!inUl) { out.push('<ul>'); inUl = true; }
+        out.push('<li>' + lm[1] + '</li>');
+        continue;
+      }
+      closeLists();
+      out.push('<p>' + trim + '</p>');
+    }
+    closeLists();
+
+    let html = out.join('\n');
+    codeList.forEach((c, idx) => {
+      html = html.replace('@@CODE_' + idx + '@@', () => c);
+    });
+    mathList.forEach((m, idx) => {
+      html = html.replace('@@MATH_' + idx + '@@', () => m);
+    });
+    return html;
+  }
+
+  function typesetEl(el) {
+    if (window.renderMathInElement && el) {
+      try { window.renderMathInElement(el, KATEX_OPTS); } catch (e) {}
+    }
+  }
+
+  const history = [];
+  let busy = false;
+
+  function appendMsg(role, label, initialHtml) {
+    const wrap = document.createElement('div');
+    wrap.className = 'qa-msg ' + role;
+    const roleDiv = document.createElement('div');
+    roleDiv.className = 'qa-role';
+    roleDiv.textContent = label;
+    const bodyDiv = document.createElement('div');
+    bodyDiv.className = 'qa-body';
+    bodyDiv.innerHTML = initialHtml || '';
+    wrap.appendChild(roleDiv);
+    wrap.appendChild(bodyDiv);
+    msgBox.appendChild(wrap);
+    msgBox.scrollTop = msgBox.scrollHeight;
+    return { wrap, bodyDiv };
+  }
+
+  async function askQuestion(questionText) {
+    const q = (questionText || inputEl.value || '').trim();
+    if (!q || busy) return;
+    busy = true;
+    sendBtn.disabled = true;
+    inputEl.value = '';
+
+    const userBubble = appendMsg('user', '你', '<p>' + escHtml(q) + '</p>');
+    typesetEl(userBubble.bodyDiv);
+    history.push({ role: 'user', content: q });
+
+    const enableThinking = !!(thinkChk && thinkChk.checked);
+    const botBubble = appendMsg('assistant', 'AI', '<p style="color:#64748b">正在基于本篇论文思考回答…</p>');
+    statusEl.textContent = 'AI 正在回答…';
+
+    try {
+      const resp = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          arxiv_id: arxivId,
+          title: paperTitle,
+          context: getCardContext(),
+          messages: history.slice(-8),
+          enable_thinking: enableThinking,
+          stream: true
+        })
+      });
+
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error('HTTP ' + resp.status + ': ' + errText.slice(0, 200));
+      }
+
+      const ctype = resp.headers.get('content-type') || '';
+      if (ctype.includes('text/event-stream') && resp.body) {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buf = '';
+        let answerAcc = '';
+        let reasonAcc = '';
+        let lastRender = 0;
+
+        const renderNow = (force) => {
+          const now = Date.now();
+          if (!force && now - lastRender < 120) return;
+          lastRender = now;
+          let html = '';
+          if (reasonAcc) {
+            html += '<details class="qa-think-box"' + (answerAcc ? '' : ' open') + '><summary>💭 思考过程</summary><div class="qa-think-content">' + escHtml(reasonAcc) + '</div></details>';
+          }
+          const cleanedAns = answerAcc.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+          html += renderMdWithMath(cleanedAns || (reasonAcc ? '' : '…'));
+          botBubble.bodyDiv.innerHTML = html;
+          typesetEl(botBubble.bodyDiv);
+          msgBox.scrollTop = msgBox.scrollHeight;
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop() || '';
+          for (const part of parts) {
+            for (const line of part.split('\n')) {
+              const t = line.trim();
+              if (!t.startsWith('data:')) continue;
+              const d = t.slice(5).trim();
+              if (d === '[DONE]') continue;
+              try {
+                const pkt = JSON.parse(d);
+                if (pkt.error) throw new Error(pkt.error);
+                if (pkt.delta) answerAcc += pkt.delta;
+                if (pkt.reasoning_delta) reasonAcc += pkt.reasoning_delta;
+                renderNow(false);
+              } catch (e) {
+                if (e.message && !e.message.includes('JSON')) throw e;
+              }
+            }
+          }
+        }
+        renderNow(true);
+        const finalAns = answerAcc.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        if (finalAns) {
+          history.push({ role: 'assistant', content: finalAns });
+        }
+      } else {
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || '请求失败');
+        let html = '';
+        if (data.reasoning) {
+          html += '<details class="qa-think-box"><summary>💭 思考过程</summary><div class="qa-think-content">' + escHtml(data.reasoning) + '</div></details>';
+        }
+        html += renderMdWithMath(data.answer || '');
+        botBubble.bodyDiv.innerHTML = html;
+        typesetEl(botBubble.bodyDiv);
+        if (data.answer) {
+          history.push({ role: 'assistant', content: data.answer });
+        }
+      }
+      statusEl.textContent = '回答完成 · 基于本篇论文';
+    } catch (err) {
+      const isHttpsMixed = location.protocol === 'https:' && API_URL.startsWith('http://');
+      const jpCardUrl = 'http://177.2.190.33/cards/' + encodeURIComponent(arxivId) + '.html#paper-qa';
+      botBubble.bodyDiv.innerHTML = '<p style="color:#dc2626">调用 AI 失败：' + escHtml(err.message || String(err)) + '</p>' +
+        (isHttpsMixed ? '<p style="font-size:12.5px">提示：当前页面为 HTTPS，浏览器可能拦截对 HTTP 问答接口的直接请求。请访问 <a href="' + jpCardUrl + '">JP 节点卡片页 (' + jpCardUrl + ')</a> 直接提问。</p>' : '');
+      statusEl.textContent = '请求出错，请重试';
+    } finally {
+      busy = false;
+      sendBtn.disabled = false;
+      msgBox.scrollTop = msgBox.scrollHeight;
+    }
+  }
+
+  sendBtn.addEventListener('click', () => askQuestion());
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      askQuestion();
+    }
+  });
+  sec.querySelectorAll('.qa-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const q = btn.getAttribute('data-q') || btn.textContent;
+      askQuestion(q);
+    });
+  });
+})();
+</script>
+</body>
+</html>
