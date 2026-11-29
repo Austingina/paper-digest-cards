@@ -518,15 +518,15 @@ details.fold .fold-body {
 <div class="wrap">
 <article class="card">
 <header class="header">
-<div class="meta"><span class="badge topic">π 系列</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2611.33635" rel="noopener noreferrer" target="_blank">arXiv 2611.33635</a></span><span class="badge">深读</span></div>
+<div class="meta"><span class="badge topic">交互表示与组合泛化</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2611.33635" rel="noopener noreferrer" target="_blank">arXiv 2611.33635</a></span><span class="badge">深读</span></div>
 <h1>深读｜FreshVLA</h1>
 <div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2611.33635" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
 </header>
 <section class="section"><h2>问题</h2><ul>
-<li>现有潜动作模型常以未来观测重建为目标，容易把背景布局、场景身份和静态外观编码为预测捷径；这些信息有利于图像预测，却未必对应机器人可控、与任务相关的变化。</li>
-<li>操作轨迹同时包含缓慢演化的任务进度（如接近、搬运物体）和快速的局部执行动态（如抓取调整、释放时机）。固定时间间隔的离散码或单一时间尺度连续潜变量容易混淆两者，并限制长时程依赖建模。</li>
-<li>论文同时覆盖仿真与真机：潜动作先从固定第三人称、无动作标注视频中预训练；下游策略训练时冻结视觉编码器、DynaAdapter 和潜动作编码器；推理采用闭环策略执行，但每次输出连续动作块，未来图像和潜动作目标生成器均不再需要。</li>
-<li>作者目标是学习一种对动态区域敏感、可跨时间尺度表达任务进度与局部执行的连续潜动作，并将其迁移到通用 VLA 控制中，以提高长时程操作、视觉扰动泛化和真机成功率。</li>
+<li>从无动作标注视频学习潜在动作，能绕开不同机器人动作空间难以直接对齐的问题；但以重建未来观测为目标的潜在动作容易编码背景、场景身份等静态捷径，而非真正可控的物体变化。</li>
+<li>操作轨迹同时包含缓慢演化的任务进度与抓取调整、释放时机等局部执行动态；固定时间间隔的离散码或单一时间尺度连续表示，容易把二者纠缠在有限表示中，削弱长时程行为建模。</li>
+<li>论文同时覆盖仿真与真机：先在固定第三视角、无动作标注视频上预训练潜在动作，再冻结视觉与潜在动作编码器训练 VLA；推理时不需要未来观测或预训练目标生成器，只执行联合去噪得到的机器人动作块。</li>
+<li>作者目标是学习对动态区域敏感、跨时间尺度分工明确且可迁移到具体机器人控制的连续潜在动作，从而提高长时程执行、视觉扰动鲁棒性和跨场景泛化能力。</li>
 </ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
   <div class="arch-figure-bar">
     <span class="arch-badge">📐 论文原版模型结构图（Figure 1）</span>
@@ -555,58 +555,57 @@ details.fold .fold-body {
   <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 1 Caption）</summary><div class="arch-cap-text">\ljm{FreshVLA uses a high-pass prior to extract dynamics-sensitive features and organizes them into hierarchical latent actions that capture long-horizon task progress. For policy learning, a frozen latent action encoder guides the joint denoising of latent and robot actions. Evaluations in simulation, representation analyses, and real-world manipulation demonstrate its effectiveness.}</div></details>
 </div>
 <ul>
-<li>整体分两阶段：第一阶段把视频帧送入冻结的 DINOv3 和可训练 DynaAdapter，提取动态敏感的视觉转移并构造层次化潜动作；第二阶段冻结上述潜动作目标生成器，由视觉—语言策略联合去噪潜动作与机器人动作，最终只执行机器人动作。</li>
-<li>为抑制静态外观捷径，方法沿像素时间轴做实值 FFT，保留高频响应并映射到 patch 网格；PAWKL 损失使 DynaAdapter 的 patch 注意力分布对齐该高通目标，将注意力引向发生视觉变化的区域。</li>
-<li>潜动作分为两个连续分支：substage 分支通过跨时间尺度锚点及下采样转移建模缓慢变化的长期任务进度；execution 分支编码逐帧表示相对上采样 substage 表示的残差，以保留即时执行动态。两者相加并归一化得到最终潜动作。</li>
-<li>频域正则在时间维 DCT 空间中约束尺度分工：substage 表示主要对齐低频的前 \(K\) 个频率分量，组合潜动作则在全部 \(N\) 个频率分量上保持对原始转移关系的拟合。</li>
-<li>预训练还使用共享因果 Transformer 做正向与反向的相邻帧表示预测，采用 Huber 损失；Sketched Isotropic Gaussian 正则用于缓解表示坍塌。</li>
-<li>下游并未把潜动作离散化为 token，也没有在执行时调用未来观测。策略通过共享的流匹配 action expert 同时预测潜动作流和 7 维机器人动作流；潜动作仅作为训练监督及推理时的内部联合去噪变量。</li>
+<li><strong>整体流程</strong>：视频帧先经冻结的 DINOv3 和可训练 DynaAdapter 得到帧级特征及 patch 注意力；相邻帧特征差被分解为子阶段尺度与执行尺度潜在动作；随后冻结该表示模块，以视觉、语言和机器人状态为条件，联合流匹配预测潜在动作流与机器人动作流。</li>
+<li><strong>动态区域注意力</strong>：沿像素时间轴做实值 FFT，保留高频频段并逆变换为空间响应，形成 patch 级目标分布；通过 PAWKL 损失将 DynaAdapter 的注意力对齐到这些变化区域，降低对静态背景和场景身份的依赖。</li>
+<li><strong>分层连续潜在动作</strong>：跨时间尺度采样把视频窗口划为若干粗粒度区间，由子阶段分支表示持续的任务进度；将其上采样后从帧级转移表示中扣除，再由执行分支编码局部动态残差，最终合成为连续潜在动作。</li>
+<li><strong>频域分工约束</strong>：对时间序列做 DCT；子阶段表示仅对齐前若干低频分量，完整潜在动作则覆盖全部频率，使慢变化任务进度与快速执行动态形成明确分工。</li>
+<li><strong>双向预测与防坍塌</strong>：同一分层编码器处理原始及符号反转后的视觉转移，并通过共享因果 Transformer 分别预测正向和反向相邻帧特征；训练还加入 Huber 动力学损失和 Sketched Isotropic Gaussian 正则。</li>
+<li><strong>相对既有 VLA 的改动</strong>：FreshVLA 没有把潜在动作作为推理时必须外部提供的显式指令，而是把冻结编码器产生的表示作为训练目标，与真实机器人动作共同去噪；推理时潜在流只是内部变量，最终仅输出机器人动作块。</li>
 </ul></section><section class="section"><h2>实验与结果</h2><ul>
-<li>FreshVLA 为 2B 参数模型，在 LIBERO 四套件上的平均成功率为 98.2%；LIBERO-Long 达到 98.0%，分别比 GR00T-N1.6 高 1.2 和 3.6 个百分点。论文同时指出其 LIBERO-Long 比 UniVLA 高 6.0 个百分点。</li>
-<li>在 CALVIN 上，FreshVLA 的平均连续完成子任务数为 4.52，比 GR00T-N1.6 高 0.28 个子任务，支持其对长时程顺序行为的建模主张。</li>
-<li>零样本 LIBERO-PLUS 的宏平均成功率为 80.4%，并在全部七类扰动上超过 OpenVLA-OFT；其中语言、光照和背景变化下的成功率分别为 88.9%、97.0% 和 97.1%。</li>
-<li>在 35 步动作回归探针中，FreshVLA 相比其层次化离散潜动作版本取得的相对误差降幅高出 51.3 个百分点，说明连续层次化表示在较长动作序列回归上更有优势；该数字不是“误差直接下降 51.3%”。</li>
-<li>四项真机任务的平均成功率比 \(\pi_{0.5}\) 高 7.5 个百分点。给定正文节选没有披露各任务名称、逐任务成功率、试验次数或置信区间，因此无法进一步核对这一均值的统计稳定性。</li>
-<li>结果并非所有子套件均领先：作者明确报告 FreshVLA 在 LIBERO-Goal 上表现较弱，并推测原因是潜动作预训练没有显式使用语言目标。</li>
+<li><strong>LIBERO</strong>：2B 参数的 FreshVLA 在四个 suite 上平均成功率为 <strong>98.2%</strong>；相较 GR00T-N1.6 高 <strong>1.2 个百分点</strong>。其中 LIBERO-Long 达到 <strong>98.0%</strong>，分别比 UniVLA 和 GR00T-N1.6 高 <strong>6.0</strong>、<strong>3.6 个百分点</strong>。</li>
+<li><strong>CALVIN</strong>：平均连续完成子任务数为 <strong>4.52</strong>，比 GR00T-N1.6 多 <strong>0.28 个子任务</strong>，支持分层潜在动作有利于长时程执行的主张。</li>
+<li><strong>零样本 LIBERO-PLUS</strong>：七类扰动的宏平均成功率为 <strong>80.4%</strong>，并在全部七类扰动上超过 OpenVLA-OFT；语言、光照和背景变化下分别达到 <strong>88.9%</strong>、<strong>97.0%</strong> 和 <strong>97.1%</strong>。</li>
+<li><strong>表示与动作回归分析</strong>：两个时间尺度分支呈现互补的低频/高频偏好；在 35 步动作回归探针上，FreshVLA 的相对误差降幅比其分层离散版本高 <strong>51.3 个百分点</strong>。</li>
+<li><strong>真机结果</strong>：四项真实世界任务的平均成功率比 \(\pi_{0.5}\) 高 <strong>7.5 个百分点</strong>；所给正文未披露各任务名称、逐任务成功率和试验次数。</li>
+<li><strong>边界案例</strong>：作者明确指出 FreshVLA 在 LIBERO-Goal 上较弱，并推测原因是潜在动作预训练没有显式接收语言目标；所给正文截断于表格开头，无法核对该 suite 的具体成功率及 “w/o LA” 消融数字。</li>
 </ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
-<li>当前潜动作预训练依赖固定第三人称视频，并额外做视频稳定及突变帧过滤；作者明确指出腕部相机的显著自运动会与真实交互动态混淆。因此，现有结果不能直接证明该高通先验适用于移动机器人、头戴相机或强相机运动场景。</li>
-<li>高通响应只表明“哪里发生变化”，不保证变化由机器人控制或与指令相关；光照闪烁、阴影、可变形背景及其他运动体仍可能成为伪动态。可加入相机运动补偿、光流一致性、前景交互掩码和可控性预测，分别检验这些混淆因素。</li>
-<li>潜动作预训练未显式条件化语言目标，且 LIBERO-Goal 已出现相对弱项。可将语言或目标图像引入 substage 分支，并比较“仅视觉潜动作、语言条件潜动作、语言仅进入策略”三种接口，确认目标信息应在何阶段注入。</li>
-<li>真机证据在节选中不足：只有四任务平均提升，没有任务定义、样本数、随机种子、失败类型和显著性分析。后续应报告逐任务多次运行、置信区间，并区分感知失败、抓取失败、阶段切换失败和动作块执行漂移。</li>
-<li>可进一步做跨机器人和跨视角迁移实验：冻结同一潜动作编码器，只替换 embodiment-specific action head；同时测量 substage/execution 分支的频谱、动作预测误差和成功率，以验证其是否真正比单尺度或离散潜动作更具 embodiment-agnostic 性。</li>
+<li>潜在动作预训练目前依赖<strong>固定第三视角视频</strong>，还需视频稳定并过滤背景或照明突变帧；腕部相机的显著自运动可能与真实交互动态混淆，因此尚不能直接外推到强相机运动或移动操作场景。</li>
+<li>表示仍是隐式连续变量：虽然频率分工和总体成功率说明它包含有用动态信息，但论文没有证明某个维度对应“交互区域”“期望物体运动”或可人工编辑的语义条件。</li>
+<li>LIBERO-Goal 的相对弱项表明，无语言条件的潜在动作预训练可能无法充分区分“相似视觉运动、不同目标语义”；可以尝试在预训练阶段加入语言或目标物体条件，同时保持动作标签无关性。</li>
+<li>现有证据主要来自总体任务成功率、扰动鲁棒性和动作回归探针；没有报告潜变量置零、时间尺度交换、方向反转后闭环行为是否按预期变化，也没有直接验证未见“物体×目标”组合。</li>
+<li>可进一步建立严格的组合泛化划分：训练集交叉覆盖物体、目标和场景，但留出特定组合；分别比较完整模型、去掉子阶段分支、去掉执行残差及交换两分支频段后的放置准确率、目标持续跟随和失败恢复率。</li>
 </ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
-<li>潜动作预训练语料包含 227,894 条来自真实与仿真环境的轨迹。</li>
-<li>潜动作预训练使用 36 帧观测窗口，并从固定第三人称视频学习；视频经过稳定处理，背景或光照发生突变的帧会被过滤。</li>
-<li>视觉编码器为冻结的 DINOv3；DynaAdapter、层次化潜动作编码器及双向预测模块在第一阶段训练。</li>
-<li>下游视觉—语言骨干为 Qwen3.5-2B，完整 FreshVLA 规模为 2B 参数。</li>
-<li>动作专家采用基于 DiT 的联合流匹配结构，输出 7 维机器人动作。</li>
-<li>第二阶段冻结 DINOv3、DynaAdapter 和潜动作编码器，将其作为潜动作目标生成器；机器人动作块与对应潜动作共同加入高斯噪声并联合训练流场。</li>
-<li>推理时不需要目标生成器或未来观测；潜动作流和机器人动作流从高斯噪声联合去噪，但只有机器人动作块被执行。</li>
-<li>仿真评测包括 LIBERO-Spatial、LIBERO-Object、LIBERO-Goal、LIBERO-Long、CALVIN，以及含七类扰动的零样本 LIBERO-PLUS。</li>
-<li>对比方法包括 LAPA、OpenVLA、OpenVLA-OFT、VILLA-X、UniVLA、\(\pi_0\)、\(\pi_{0.5}\)、JALA 和 GR00T-N1.6。</li>
-<li>真机评测覆盖四项任务；给定节选未披露机器人型号、传感器配置、任务名称、每项试验次数、控制频率、动作块长度及完整训练超参数。</li>
+<li>潜在动作预训练语料包含 <strong>227,894 条</strong>来自真实与仿真环境的轨迹。</li>
+<li>预训练使用固定第三视角视频，并执行视频稳定及突变背景/照明帧过滤。</li>
+<li>每个潜在动作预训练样本采用 <strong>36 帧观测窗口</strong>。</li>
+<li>视觉编码器为冻结的 <strong>DINOv3</strong>；DynaAdapter 输出帧级表示和 patch 注意力。</li>
+<li>分层表示由子阶段尺度分支、执行尺度残差分支及 DCT 频域正则组成，并使用共享因果 Transformer 做双向相邻帧特征预测。</li>
+<li>下游视觉语言骨干为 <strong>Qwen3.5-2B</strong>，动作专家为基于 DiT 的联合流匹配模型，输出 <strong>7 维机器人动作</strong>。</li>
+<li>第二阶段冻结视觉编码器、DynaAdapter 和潜在动作编码器，将其作为潜在目标生成器；训练时联合预测潜在动作与机器人动作。</li>
+<li>推理时不使用未来观测，也不运行目标生成器；潜在动作流与机器人动作流从高斯噪声联合去噪，但只执行机器人动作块。</li>
+<li>仿真评测包括 LIBERO 的 Spatial、Object、Goal、Long 四个 suite，CALVIN 连续子任务协议，以及含七类扰动的零样本 LIBERO-PLUS。</li>
+<li>真机评测包含四项任务；所给正文未披露机器人平台、传感器配置、任务名称、每项试验次数及逐任务结果。</li>
+<li>时间锚点数量、动作块长度、各损失权重、优化器、训练步数与硬件配置在所给正文中未披露，原文将相关细节指向附录 A.1–A.3。</li>
 </ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
-<li>推荐这篇的核心原因不是又一个更大的 VLA，而是它针对 VLA 中“视觉意图如何变成时间一致的控制表示”这一接口问题，尝试从无动作视频中抽取可迁移的层次化连续潜动作。</li>
-<li>论文把频率归纳偏置同时用于视觉注意力和潜动作时间尺度分工，并用消融探针、扰动测试、仿真长时程任务与真机结果共同验证，适合关注潜动作预训练和流匹配策略接口的研究者。</li>
+<li>推荐这篇的核心原因不是单纯刷新成功率，而是它把“从视觉变化中学习可复用交互条件”具体化为动态注意力、跨时间尺度分解和频域正则，并将该表示接入连续动作生成。</li>
+<li>论文同时提供 LIBERO、CALVIN、零样本视觉扰动和真机证据，适合作为隐式交互表示及 OpenPI 类执行器之外的强基线；但这些结果不能替代对条件遵循和未见组合泛化的专门验证。</li>
 </ul>
-<h3 class="sub">与π系列的关系</h3>
+<h3 class="sub">与本项目关系</h3>
 <ul>
-<li>FreshVLA 不是 \(\pi_0\)、\(\pi_0\)-FAST、\(\pi_{0.5}\) 或 OpenPI 的组成部分；给定原文没有证据表明它继承 OpenPI 代码、检查点或训练数据，也没有表明作者与 Austin 的研究存在合作或隶属关系。</li>
-<li>它与 \(\pi_0/\pi_{0.5}\) 的共同点是使用连续动作与流匹配式生成；主要新增点并非替换成 FAST 式动作 token，而是从无动作视频预训练频率正则化的连续层次化潜动作，再让潜动作与机器人动作通过共享 action expert 联合去噪。</li>
-<li>与 \(\pi_0\)-FAST 的侧重点不同：FAST 对有标签、embodiment-specific 的机器人动作块做 DCT 压缩和高效 token 化；FreshVLA 的 DCT 约束作用于从视频转移学习的潜动作表示，目标是分离长期任务进度与局部动态，而不是压缩动作 token。</li>
-<li>论文在 LIBERO 表格中纳入了 \(\pi_0\) 和 \(\pi_{0.5}\)，并在四项真机任务上报告比 \(\pi_{0.5}\) 平均高 7.5 个百分点；但节选没有给出统一训练数据、模型规模、评测次数及逐任务数字，不能据此得出 FreshVLA 全面优于 π 系列的结论。</li>
-<li>原文没有报告把该潜动作模块接入 OpenPI、\(\pi_0\)-FAST 或其他 π 检查点后的结果，因此“可兼容”目前只能视为待验证的接口假设，而非论文已经证明的事实。</li>
+<li>FreshVLA 与 Austin 的 G / A-F 路线都试图从视觉变化中提取弱依赖具体机器人动作空间的交互条件；区别在于 FreshVLA 学到的是隐式、多时间尺度潜变量，没有显式给出 A 所指的交互区域，也没有把 F 表示成可解释、可反向编辑的物体期望运动。</li>
+<li>它通过联合流匹配让策略在训练中吸收潜在动态条件，但推理时潜变量由模型内部生成，并非语言与视觉模块提供的外部接口；因此当前实验不能说明策略会持续遵循一个独立给定的 G，更没有置零、反向或交换条件后的闭环因果证据。</li>
+<li>FreshVLA 可作为 \(\pi_{0.5}\) 执行器的替代基线，或作为 G/A-F 之外的辅助潜在表示；不过论文没有按物体×目标×场景留出组合，也未单独回答抓取后是否送达正确目标、是否持续跟随目标以及失败后能否恢复。</li>
 </ul>
-<h3 class="sub">对Austin研究的启发</h3>
+<h3 class="sub">启发</h3>
 <ul>
-<li>在 OpenPI 执行器中增加可选的 latent stream：保留现有动作流，在 action expert 内并行预测 substage 与 execution 潜变量；用相同观测和语言条件联合去噪，但保持执行 API 只输出机器人动作，以便做最小侵入式对照。</li>
-<li>建立四组严格消融：原始 OpenPI、加入单尺度连续潜动作、加入层次化潜动作、再加入高通注意力与 DCT 正则；固定数据、骨干、动作 horizon 和采样步数，分别测成功率、35 步动作误差、推理延迟及训练显存。</li>
-<li>针对引导场 \(G\) 的条件遵循，可把低频 substage 分支解释为任务进度或阶段条件，把高频 execution 分支视为局部控制残差；监控两支的 DCT 能量比例、相互相关性及对语言扰动的敏感度，避免两支表示坍缩或职责互换。</li>
-<li>闭环评测不能只看整段成功率：应记录每个动作块后的目标进度、接触状态、潜动作频谱和重规划触发点，并专门加入背景变化、光照闪烁、相机抖动及腕部相机自运动，以检查高通先验是否把非任务变化误判为执行动态。</li>
-<li>若要验证无动作视频的真实增益，应固定机器人动作数据量，分别使用不预训练、仅机器人视频预训练、人类视频混合预训练和跨 embodiment 视频预训练；再冻结同一潜动作编码器，只训练动作接口，从而隔离数据规模、表示设计与策略容量的贡献。</li>
+<li>在同一 LIBERO 组合划分上并列训练三种接口：仅语言的 \(\pi_{0.5}\)、显式 G/A-F 条件，以及 FreshVLA 式分层潜变量；统一比较已见组合、未见物体×目标组合和场景迁移，避免只看四个 suite 的总体均值。</li>
+<li>对 FreshVLA 潜变量复用 Austin 已采用的因果测试：分别置零子阶段分量、置零执行残差、交换两个 episode 的子阶段条件、反转视觉转移符号，并记录闭环任务是否发生对应变化，而不只比较训练损失或动作回归误差。</li>
+<li>将显式 F 的物体轨迹分解到与 FreshVLA 相同的低频/高频尺度：低频监督目标运输和长时程进度，高频保留接触、抓取调整与释放动态；检查这种弱对齐能否兼顾可解释条件和局部执行能力。</li>
+<li>为“抓到了但没有送到正确目标”增加阶段化指标：接近正确区域、成功接触、稳定抓取、运输方向一致性、目标区域到达、正确释放及失败恢复；分别分析子阶段分支和执行分支在哪一阶段失效。</li>
+<li>使用同一初始场景配置多个目标，并做目标交换测试：如果内部潜变量主要编码熟悉的物体—目标关联而非持续目标条件，交换语言目标或 F 后，轨迹将无法相应改变；这能补足论文现有零样本扰动评测没有覆盖的组合因果性。</li>
 </ul>
 <h3 class="sub">一句话总结</h3>
-<p>FreshVLA 由香港科技大学（广州）、XPENG Robotics、同济大学上海自主智能研究院和香港城市大学团队提出，以高通视觉先验、跨时间尺度连续潜动作和联合流匹配构建 2B VLA，在 LIBERO、LIBERO-Long、零样本 LIBERO-PLUS 和 CALVIN 上分别达到 98.2%、98.0%、80.4% 与 4.52，并在四项真机任务上比 \(\pi_{0.5}\) 平均高 7.5 个百分点。</p></div></details>
+<p>香港科技大学（广州）、小鹏机器人、同济大学上海自主智能无人系统科学中心与香港城市大学的 FreshVLA 以高通动态注意力、跨时间尺度连续潜在动作和联合流匹配提升 VLA，在 LIBERO、LIBERO-Long、零样本 LIBERO-PLUS 上分别达到 98.2%、98.0%、80.4%，并在四项真机任务上平均超过 \(\pi_{0.5}\) 7.5 个百分点。</p></div></details>
 <section id="paper-qa" class="qa-section" data-arxiv="2611.33635" data-title="FreshVLA">
   <div class="qa-head">
     <h2 class="qa-title">🤖 AI 论文问答</h2>
