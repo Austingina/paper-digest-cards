@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>深读｜Do Navigation VLA Models Ground What They Are Told? An Empirical Audit of Landmark-Vision Alignment in VLN</title>
+<style>
+:root {
+  --bg: #ffffff;
+  --ink: #1a1a1a;
+  --muted: #6b6b6b;
+  --line: #e6e6e6;
+  --line-soft: #f0f0f0;
+  --chip: #f3f4f6;
+  --accent: #2563eb;
+  --accent-soft: #eff6ff;
+  --card-pad: 1.1rem;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: #f5f5f4;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.wrap {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1rem 0.75rem 2.5rem;
+}
+.card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+.header {
+  padding: 1.25rem var(--card-pad) 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.55rem;
+  align-items: center;
+  margin-bottom: 0.65rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--chip);
+  color: #374151;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.badge.topic { background: #eff6ff; color: #1d4ed8; }
+.badge.arxiv a { color: inherit; text-decoration: none; }
+.badge.arxiv a:hover { text-decoration: underline; }
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.links {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.65rem;
+  align-items: center;
+}
+.qa-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+.qa-jump:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  text-decoration: none;
+}
+.links .ext-link {
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.links .ext-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.section {
+  padding: 1rem var(--card-pad) 1.05rem;
+  border-bottom: 1px solid var(--line);
+}
+.section:last-child { border-bottom: none; }
+.section h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+.section h3.sub {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: #111;
+}
+.section ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.section li { margin: 0.28rem 0; }
+.section p { margin: 0.35rem 0; }
+.section code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--line-soft);
+  padding: 0.05em 0.35em;
+  border-radius: 4px;
+}
+.section a { color: var(--accent); }
+details.fold {
+  border-bottom: 1px solid var(--line);
+  background: #fafafa;
+}
+details.fold:last-child { border-bottom: none; }
+details.fold > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0.95rem var(--card-pad);
+  font-size: 1.02rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  user-select: none;
+}
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after {
+  content: "展开";
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.12rem 0.55rem;
+  background: #fff;
+}
+details.fold[open] > summary::after { content: "收起"; }
+details.fold .fold-body {
+  padding: 0 var(--card-pad) 1.05rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* Paper Architecture Figure & Walkthrough Box */
+.arch-figure-box {
+  margin: 0.75rem 0 1.05rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.arch-figure-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+.arch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.arch-zoom-link {
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.arch-zoom-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.arch-img-wrap {
+  display: block;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  overflow: hidden;
+}
+.arch-img-wrap img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 4px;
+}
+.arch-walkthrough {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  background: #f8fafc;
+  border-left: 3px solid #2563eb;
+}
+.arch-walk-head {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e3a8a;
+  margin-bottom: 0.4rem;
+}
+.arch-walk-body ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.arch-walk-body li {
+  margin: 0.32rem 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.arch-walk-body p {
+  margin: 0.32rem 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.arch-cap-fold {
+  margin-top: 0.55rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.arch-cap-fold > summary {
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  color: #64748b;
+}
+.arch-cap-text {
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.65rem;
+  background: #f1f5f9;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+/* AI Paper Q&A Section */
+.qa-section {
+  padding: 1.15rem var(--card-pad) 1.25rem;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+}
+.qa-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  margin-bottom: 0.55rem;
+}
+.qa-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 720;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.qa-model-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.qa-paper-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #dbeafe;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 0.7rem;
+  max-width: 100%;
+  word-break: break-word;
+}
+.qa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.8rem;
+}
+.qa-chip {
+  appearance: none;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  border-radius: 999px;
+  padding: 0.28rem 0.7rem;
+  font-size: 12.5px;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+}
+.qa-chip:hover {
+  border-color: #2563eb;
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+.qa-messages {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 0.75rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 0.7rem;
+}
+.qa-msg {
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.qa-msg.assistant {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  align-self: flex-start;
+  width: 100%;
+}
+.qa-msg.user {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  align-self: flex-end;
+  max-width: 90%;
+}
+.qa-msg .qa-role {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+.qa-msg p { margin: 0.35rem 0; }
+.qa-msg p:first-child { margin-top: 0; }
+.qa-msg p:last-child { margin-bottom: 0; }
+.qa-msg ul, .qa-msg ol { margin: 0.35rem 0; padding-left: 1.2rem; }
+.qa-msg li { margin: 0.2rem 0; }
+.qa-msg h3, .qa-msg h4 { margin: 0.55rem 0 0.25rem; font-size: 0.95rem; }
+.qa-msg code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  background: #f1f5f9;
+  padding: 0.08em 0.35em;
+  border-radius: 4px;
+}
+.qa-msg pre {
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 12.5px;
+  margin: 0.45rem 0;
+}
+.qa-msg pre code { background: none; color: inherit; padding: 0; }
+.qa-msg table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5rem 0;
+  font-size: 13px;
+}
+.qa-msg th, .qa-msg td {
+  border: 1px solid #cbd5e1;
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+}
+.qa-msg th { background: #f1f5f9; font-weight: 600; }
+.qa-think-box {
+  margin-bottom: 0.45rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  padding: 0.3rem 0.55rem;
+  font-size: 12.5px;
+  color: #64748b;
+}
+.qa-think-box summary {
+  cursor: pointer;
+  font-weight: 600;
+  user-select: none;
+}
+.qa-think-content {
+  margin-top: 0.35rem;
+  white-space: pre-wrap;
+}
+.qa-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.qa-textarea {
+  width: 100%;
+  min-height: 3.4rem;
+  max-height: 9rem;
+  resize: vertical;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: #fff;
+}
+.qa-textarea:focus {
+  outline: 2px solid #bfdbfe;
+  border-color: #2563eb;
+}
+.qa-Controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.qa-opts {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.qa-opts label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+  user-select: none;
+}
+.qa-send-btn {
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 0.42rem 1rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.qa-send-btn:hover { background: #1d4ed8; }
+.qa-send-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+.footer-note {
+  margin-top: 0.85rem;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (min-width: 640px) {
+  body { font-size: 15.5px; }
+  h1 { font-size: 1.35rem; }
+  .wrap { padding-top: 1.5rem; }
+}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false},{left:'\\(',right:'\\)',display:false},{left:'\\[',right:'\\]',display:true}],throwOnError:false});"></script>
+</head>
+<body>
+<div class="wrap">
+<article class="card">
+<header class="header">
+<div class="meta"><span class="badge topic">导航</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2611.36423" rel="noopener noreferrer" target="_blank">arXiv 2611.36423</a></span><span class="badge">深读</span></div>
+<h1>深读｜Do Navigation VLA Models Ground What They Are Told? An Empirical Audit of Landmark-Vision Alignment in VLN</h1>
+<div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2611.36423" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
+</header>
+<section class="section"><h2>问题</h2><ul>
+<li>主流 VLN 评测以成功率（SR）、nDTW 等路线级指标衡量导航表现，但这些指标无法回答一个更基础的问题：模型采取动作时，是否真正利用了指令点名的视觉地标。</li>
+<li>局部动作与专家动作一致，也可能来自数据集中的常见路线模式或语言捷径；当多个动作都看似合理、必须依靠地标消歧时，这类捷径可能失效。</li>
+<li>导航中的地标证据具有时序性：目标可能出现在当前视野，也可能只在近期历史帧中出现，因此仅检查单帧注意力不足以审计历史感知模型。</li>
+<li>本文不是训练新策略，也不是比较闭环路线成功率，而是在连续环境 VLN 数据的固定标注状态上，对 8 个已发布导航 VLA 模型进行离线、局部、诊断式审计；模型权重不作修改。</li>
+<li>作者目标是建立统一评测单元，检验“动作可接受”“模型对图像敏感”和“模型确实依赖指令所指地标”这三件事是否一致。</li>
+</ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
+  <div class="arch-figure-bar">
+    <span class="arch-badge">📐 论文原版模型结构图（Figure 4）</span>
+    <a href="/assets/figures/2611.36423.png" target="_blank" rel="noopener" class="arch-zoom-link" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2611.36423.png'">🔍 点击放大查看高清原图 ↗</a>
+  </div>
+  <a href="/assets/figures/2611.36423.png" target="_blank" rel="noopener" class="arch-img-wrap" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2611.36423.png'">
+    <img src="/assets/figures/2611.36423.png" onerror="this.onerror=null;this.src='../assets/figures/2611.36423.png'" alt="Do Navigation VLA Models Ground What They Are Told? An Empirical Audit of Landmark-Vision Alignment in VLN Figure 4 模型结构图" loading="lazy">
+  </a>
+  <div class="arch-walkthrough"><div class="arch-walk-head">🧭 模型结构图逐模块详解（AI 精读）</div><div class="arch-walk-body"><ul>
+<li><strong>观测与动作预测（Observation &amp; Action Prediction）</strong>：输入视觉观测 $o$，策略模型 $\pi$ 输出预测动作 $\hat a=\pi(o)$；图中以红色绘制 $\hat a$、黑色绘制参考动作 $a^\ast$。左侧两个案例的动作均正确，但仅左图的注意力热图聚焦任务地标，右图注意力则偏离地标，说明“预测正确”不能直接证明模型利用了地标信息。</li>
+<li><strong>地标与对照掩码（Landmark / Control Mask）</strong>：在观测上构造青色地标掩码 $M_L$，并在非地标区域放置形状、面积一致的洋红色对照掩码 $M_C$；二者仅改变干预位置，从而控制掩码几何因素，隔离地标语义带来的影响。</li>
+<li><strong>逐通道均值编辑（Per-channel Mean Edit）</strong>：分别在 $M_L$ 与 $M_C$ 内，将各通道值替换为对应通道均值，得到编辑观测 $o_L'$、$o_C'$，再经同一策略生成 $\hat a_L=\pi(o_L')$ 与 $\hat a_C=\pi(o_C')$，形成从局部干预到动作变化的因果敏感性测试。</li>
+<li><strong>地标特异性比较（Landmark-specific Sensitivity）</strong>：计算编辑预测相对参考动作的偏移 $d_L=\|\hat a_L-a^\ast\|$、$d_C=\|\hat a_C-a^\ast\|$。若 $d_L&gt;d_C$，表明模型对地标具有特异敏感性；若 $d_L\approx d_C$，则两种编辑影响相近，比较结果不具结论性。</li>
+</ul></div></div>
+  <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 4 Caption）</summary><div class="arch-cap-text">Left: The observation is overlaid with the model&#x27;s attention heatmap, predicted action in red, and reference action in black. Both predictions are correct, but the right heatmap fails to focus on the landmark. Right: We apply per-channel mean edits separately to the landmark mask in cyan and a same-shaped mask in magenta, then compare how far each edited prediction moves from the reference action. A larger change under the landmark edit indicates landmark-specific sensitivity. Similar changes give an inconclusive comparison.</div></details>
+</div>
+<ul>
+<li>整体流程为：从 R2R 与英文 RxR 中提取单一实体地标短语 → 在当前帧确认地标可见、唯一且可分割 → 在历史帧中核验可见性与同一实例身份 → 将指令、地标、当前及历史观测、时序掩码和局部专家动作组成 LandMarkVLN 样本 → 对冻结的现有 VLA 模型执行归因与干预审计。</li>
+<li><strong>文本筛选</strong>：只保留能够指向单个物理对象实例的短语；排除房间、地面等区域或表面，排除复数、显式计数、二选一和无法唯一消歧的对象，并区分“图画”这一物理对象与画中所描绘的物体。</li>
+<li><strong>当前帧地标核验</strong>：SAM3 根据地标短语生成候选掩码；YOLOE、Florence-2 与 Qwen2.5-VL负责对象清单、区域描述和语义核验；GroundingDINO、OWLv2 与 SAM2.1提供独立的几何定位与掩码佐证。多模型证据不一致或同类实例无法唯一确定时，样本被剔除。</li>
+<li><strong>时序同实例核验</strong>：逐帧判断地标是否可靠可见；要求四张历史帧全部能够被解析，且至少一张历史帧包含地标。作者以当前帧已验证掩码初始化 SAM2.1并向历史反向传播，用于排除相似对象间的身份切换。</li>
+<li><strong>归因式视觉—动作分析（VxA）</strong>：先判断模型局部动作是否可接受，记为 \(A\)；再用注意力、梯度和注意力×梯度衡量视觉归因是否显著集中在地标掩码内，记为 \(V\)。地标掩码的归因质量要与其多个合法平移位置比较，经验上尾空间秩不高于 0.05 才记为成功定位。</li>
+<li><strong>匹配视觉干预</strong>：分别用逐通道均值编辑地标掩码、同形状且不重叠的平移控制区域，以及整个有效帧。地标编辑与控制编辑的输出变化之差用于判断地标特异性依赖；全帧编辑仅用于确认模型是否具有一般视觉响应，不能单独证明地标 grounding。</li>
+<li>相比被审计模型的原始导航流程，本文没有替换视觉骨干、动作头或规划器，而是外挂统一审查框架；同时保留各模型原生的离散动作序列或连续路点输出，并使用模型特定的输出距离进行干预比较。</li>
+</ul></section><section class="section"><h2>实验与结果</h2><ul>
+<li>LandMarkVLN 最终包含 <strong>7,228 个干预就绪样本</strong>。数据构建从 39,356 条英文指令和 374,270 个路线局部提及开始，经文本筛选得到 118,706 个单一候选身份；350,660 个候选帧—身份对经当前帧核验后剩余 19,742 个当前帧 grounding 身份，再经时序核验得到最终样本。</li>
+<li>归因审计共形成 <strong>60 项 VxA 评估</strong>，只有 <strong>2 项</strong>支持“地标定位在局部动作可接受时更常出现”的正向视觉—动作关联。换言之，多数配置中，动作与局部参考一致并不意味着模型的视觉归因落在指令所指地标上。</li>
+<li>匹配干预覆盖 <strong>23 种模型与时序范围配置</strong>。所有 23 种配置对全帧编辑都呈现正的平均响应，说明这些模型并非整体忽略视觉输入。</li>
+<li>但在相同编辑规则下，只有 <strong>6 种配置</strong>支持地标区域引起的响应大于匹配非地标区域。一般视觉敏感性因此不能推出模型对目标地标具有特异性依赖。</li>
+<li>论文的关键结论不是某个模型完全“看不见”图像，而是三类证据需要分开：局部动作正确、全帧扰动后输出变化，以及对指令地标的特异性依赖，彼此不能替代。</li>
+<li>所给原文未包含完整结果表及置信区间、逐模型显著性结果或连续归因与干预效应的相关性数值，因此无法进一步可靠列出各模型排名或具体效应量。本文也未以路线级 SR、SPL 或 nDTW 作为主要结果。</li>
+</ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
+<li><strong>固定状态审计不等于闭环因果评测</strong>：本文比较固定导航状态上的局部动作和输出变化，尚不能直接量化 grounding 缺失会使完整 episode 的 SR、SPL 或 nDTW 下降多少。可在闭环仿真中只于路线关键分叉处编辑地标，并跟踪后续恢复能力与最终成功率。</li>
+<li><strong>干预仍可能留下替代线索</strong>：逐通道均值替换可能保留目标轮廓、遮挡关系和周边上下文，也会产生分布外纹理。后续可加入实例移除后的生成式补全、跨实例替换、地标位置交换及文本地标替换，并检查多种干预是否给出一致结论。</li>
+<li><strong>归因方法不是因果证明</strong>：注意力、梯度和注意力×梯度可能受层聚合、token 化和动作评分函数影响。可将归因结果与激活修补、特征消融或中间层因果追踪结合，而不是把热力图命中直接视为 grounding。</li>
+<li><strong>同形控制区只匹配几何形状</strong>：确定性平移控制保持了像素数和排列，但未必匹配语义显著性、深度、纹理或导航相关性。可构造分层控制组，分别匹配深度、目标尺度、物体类别、可通行边界和视野位置。</li>
+<li><strong>外推范围有限</strong>：数据来自 Matterport 连续环境版本的 R2R 与英文 RxR，尚不能直接外推到真机、动态场景、非英语指令或开放世界目标导航。可优先将“同实例时序掩码＋匹配区域干预”迁移到真机长时程导航，并单独测量感知延迟、遮挡和视角突变。</li>
+<li>作者报告对 100 个样本进行了人工审计，但所给原文未披露该审计的准确率或错误类型；复现时应公开掩码质量、身份切换率及人工一致性统计。</li>
+</ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
+<li><strong>环境与数据</strong>：使用 R2R 和 RxR 的连续环境版本；RxR 仅保留英语数据。FGR2R 与 Landmark-RxR用于子指令—子路径、子轨迹及路线关键点的初始对齐。</li>
+<li><strong>评测规模</strong>：7,228 个样本；每个样本包含完整导航指令、一个单一地标短语、当前 RGB、四张历史观测、同一实例的时序掩码和局部专家动作范围。</li>
+<li><strong>被审计模型</strong>：OneVLA、InternVLA-N1、OmniVLA、Uni-NaVid、FantasyVLN、StreamVLN、VAMOS、TIC-VLA，共 8 个已发布导航 VLA 模型。</li>
+<li><strong>时序范围</strong>：OneVLA、InternVLA-N1、Uni-NaVid、FantasyVLN、StreamVLN 与 TIC-VLA评测当前帧（C）、四帧记忆（M）和联合范围（CM）；OmniVLA 与 VAMOS只依赖当前帧，因此仅评测 C。</li>
+<li><strong>动作空间</strong>：Uni-NaVid、StreamVLN、FantasyVLN、OneVLA以及 InternVLA-N1 的部分输出为离散动作；VAMOS、OmniVLA、TIC-VLA以及 InternVLA-N1 的部分输出为连续路点。离散动作包括 FORWARD、LEFT、RIGHT、STOP。</li>
+<li><strong>转向角度</strong>：Uni-NaVid 和 FantasyVLN 的离散转向为 30°；其余离散模型为 15°。</li>
+<li><strong>连续输出形状</strong>：VAMOS 为 \(5\times2\) 路点，OmniVLA 为 \(8\times4\)，InternVLA-N1 为 \(33\times2\)，TIC-VLA 为 \(30\times2\)。</li>
+<li><strong>局部动作判定</strong>：将预测转换为离散导航动作，结合位置、朝向、动作顺序和碰撞情况与局部参考比较；预测与参考的 STOP 状态必须一致。VAMOS 和 TIC-VLA量化首个预测路点，并与首个参考动作比较。</li>
+<li><strong>视觉定位阈值</strong>：地标掩码内的归因质量相对合法平移掩码达到经验上尾空间秩不高于 0.05 时，记为定位成功。</li>
+<li><strong>干预操作</strong>：掩码内像素替换为同帧掩码外像素的四舍五入逐通道均值；控制区域是与地标掩码同形、边界框不重叠的确定性平移区域；全帧条件将有效时序范围内的每帧替换为其逐通道均值。</li>
+<li><strong>数据质检</strong>：对 100 个样本进行人工审计；所给原文未提供审计结果。</li>
+<li><strong>训练与硬件</strong>：本文是评测审计，不训练新导航策略；所给原文未披露具体模型检查点、推理硬件、批大小、运行时间或随机重复次数。</li>
+</ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
+<li>推荐这篇的核心原因是它把 VLN 中经常被默认成立的推论拆开验证：模型“走对了”、模型“会响应图像”和模型“依赖语言点名的地标”不是同一件事。</li>
+<li>LandMarkVLN 不只提供静态目标掩码，还把同一物理实例跨当前帧和历史帧对齐，使 grounding 审计能够覆盖带视觉记忆的导航 VLA，而非局限于单帧 VQA 式热力图检查。</li>
+</ul>
+<h3 class="sub">与现有VLN/SLAM对比</h3>
+<ul>
+<li>相对以 SR、SPL、nDTW 衡量闭环轨迹质量的主流 VLN，本文新增的是<strong>决策证据审计层</strong>：它检查某一局部动作是否由指令所指地标支持，而不是提出更高成功率的策略。</li>
+<li>相对 NavBind 一类在路线分叉处检查指令—动作绑定的方法，LandMarkVLN进一步显式连接地标语言、同实例像素掩码、时序视觉证据和局部动作，并用匹配区域干预区分地标特异性响应与一般视觉响应。</li>
+<li>相对经典 SLAM，本文不构建几何地图、回环约束或显式数据关联后端；其同实例时序验证更接近针对语义地标的数据关联审查。优点是可直接外挂到不同 VLA 输出接口，代价是不能提供 SLAM 式位姿一致性保证。</li>
+<li>工程上最重要的权衡是：归因定位易于批量运行，但不能证明因果依赖；视觉干预更接近因果测试，却可能产生分布外输入。因此二者应联合使用，并设置同形非地标控制区和全帧响应基线。</li>
+</ul>
+<h3 class="sub">对Austin启发</h3>
+<ul>
+<li>在空间几何表示中，为每个语言地标维护“实例 ID—掩码—深度/位姿—可见时间段”的联合记录；除了语义类别，还应监控跨帧实例一致性，避免模型把不同的同类物体合并为同一地标。</li>
+<li>在分层规划与控制接口之间加入 grounding gate：高层规划器输出当前应依赖的地标及其时序范围，低层控制器同时回传地标归因质量、匹配干预差值和动作置信度；若动作置信度高但地标证据弱，则触发减速、主动观察或重新规划。</li>
+<li>将局部动作正确但 \(V=0\) 的样本单独作为“疑似捷径”数据池，在训练时加入同路线多地标对比、相似物体实例交换及关键分叉反事实样本，迫使策略依靠能够区分动作的视觉证据。</li>
+<li>跨场景泛化评测不应只报告 unseen-scene SR；可在不同建筑、光照和视角下保持地标身份不变，分别测量掩码定位稳定性、地标相对控制区的干预效应，以及两者与闭环失败的关系。</li>
+<li>对现有 VLN/SLAM 系统，可先不改策略训练：离线记录关键决策点的 RGB、历史缓存、语义地图实例和动作输出，再复用本文的目标/控制/全帧三级干预，快速定位系统究竟依赖地标、全局场景纹理还是路线先验。</li>
+</ul>
+<h3 class="sub">一句话总结</h3>
+<p>滑铁卢大学、阿里巴巴集团、上海交通大学与宁波东方理工大学通过 7,228 样本的 LandMarkVLN 审计 8 个导航 VLA，发现 60 项归因式视觉—动作评估中仅 2 项支持正关联、23 种干预配置中仅 6 种体现地标特异性响应，说明局部动作正确和整体视觉敏感都不足以证明模型真正 grounding 了指令地标。</p></div></details>
+<section id="paper-qa" class="qa-section" data-arxiv="2611.36423" data-title="Do Navigation VLA Models Ground What They Are Told? An Empirical Audit of Landmark-Vision Alignment in VLN">
+  <div class="qa-head">
+    <h2 class="qa-title">🤖 AI 论文问答</h2>
+    <span class="qa-model-badge">AI</span>
+  </div>
+  <div class="qa-paper-pill">📌 默认选中本篇：2611.36423 · Do Navigation VLA Models Ground What They Are Told? An Empirical Audit of Landmark-Vision Alignment in VLN</div>
+  <div class="qa-chips">
+    <button type="button" class="qa-chip" data-q="这篇论文的核心创新和解决的痛点是什么？">这篇论文的核心创新和解决的痛点是什么？</button>
+    <button type="button" class="qa-chip" data-q="请详细讲讲它的方法模块和公式原理">请详细讲讲它的方法模块和公式原理</button>
+    <button type="button" class="qa-chip" data-q="实验是怎么设计的，关键结果提升了多少？">实验是怎么设计的，关键结果提升了多少？</button>
+    <button type="button" class="qa-chip" data-q="跟 π0 / π0.5 等主流 VLA 相比有什么异同或启发？">跟 π0 / π0.5 等主流 VLA 相比有什么异同或启发？</button>
+  </div>
+  <div class="qa-messages" id="qa-messages">
+    <div class="qa-msg assistant">
+      <div class="qa-role">AI 论文助读</div>
+      <div class="qa-body">已默认选中本篇论文<strong>《Do Navigation VLA Models Ground What They Are Told? An Empirical Audit of Landmark-Vision Alignment in VLN》</strong>（arXiv: 2611.36423）并加载全文深读上下文。可点击上方快捷问题或直接输入提问，我将基于本篇论文为你解答。</div>
+    </div>
+  </div>
+  <div class="qa-input-row">
+    <textarea id="qa-input" class="qa-textarea" rows="2" placeholder="围绕本篇论文提问（Enter 发送，Shift+Enter 换行）…"></textarea>
+    <div class="qa-Controls">
+      <div class="qa-opts">
+        <label><input type="checkbox" id="qa-think"> 深度思考</label>
+        <span id="qa-status">基于本篇深读与原文回答</span>
+      </div>
+      <button type="button" id="qa-send" class="qa-send-btn">提问</button>
+    </div>
+  </div>
+</section>
+</article>
+<footer class="foot"><p class="footer-note">论文深读卡片 · 主栏始终展开 · 实验设置 / AI导读可折叠 · 内置 AI 问答</p></footer>
+</div>
+<script>
+(function(){
+  const sec = document.getElementById('paper-qa');
+  if (!sec) return;
+  const arxivId = sec.getAttribute('data-arxiv') || '';
+  const paperTitle = sec.getAttribute('data-title') || document.title || '';
+  const msgBox = document.getElementById('qa-messages');
+  const inputEl = document.getElementById('qa-input');
+  const sendBtn = document.getElementById('qa-send');
+  const thinkChk = document.getElementById('qa-think');
+  const statusEl = document.getElementById('qa-status');
+
+  const API_URL = (location.hostname === '177.2.190.33' || location.hostname === '100.101.204.97')
+    ? '/api/paper-qa'
+    : 'http://177.2.190.33/api/paper-qa';
+
+  const KATEX_OPTS = {
+    delimiters: [
+      {left: '$$', right: '$$', display: true},
+      {left: '$', right: '$', display: false},
+      {left: '\\(', right: '\\)', display: false},
+      {left: '\\[', right: '\\]', display: true}
+    ],
+    throwOnError: false
+  };
+
+  function getCardContext() {
+    const clone = document.querySelector('.card') ? document.querySelector('.card').cloneNode(true) : document.body.cloneNode(true);
+    const qa = clone.querySelector('#paper-qa');
+    if (qa) qa.remove();
+    clone.querySelectorAll('script, style').forEach(el => el.remove());
+    return (clone.innerText || clone.textContent || '').trim().slice(0, 16000);
+  }
+
+  function escHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function renderMdWithMath(raw) {
+    if (!raw) return '';
+    const mathList = [];
+    const stash = (m) => {
+      const idx = mathList.length;
+      mathList.push(escHtml(m));
+      return '@@MATH_' + idx + '@@';
+    };
+    let s = String(raw)
+      .replace(/\$\$[\s\S]+?\$\$/g, stash)
+      .replace(/\\\[[\s\S]+?\\\]/g, stash)
+      .replace(/\$[^$\n]+?\$/g, stash)
+      .replace(/\\\([\s\S]+?\\\)/g, stash);
+
+    const codeList = [];
+    s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = codeList.length;
+      codeList.push('<pre><code>' + escHtml(code.replace(/\n$/, '')) + '</code></pre>');
+      return '@@CODE_' + idx + '@@';
+    });
+
+    s = escHtml(s);
+    s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+
+    const lines = s.split('\n');
+    const out = [];
+    let inUl = false;
+    let inTable = false;
+
+    const closeLists = () => {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (inTable) { out.push('</tbody></table>'); inTable = false; }
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const trim = ln.trim();
+      if (!trim) {
+        closeLists();
+        continue;
+      }
+      if (/^@@CODE_\d+@@$/.test(trim)) {
+        closeLists();
+        out.push(trim);
+        continue;
+      }
+      if (trim.startsWith('|') && trim.endsWith('|') && trim.split('|').length > 3) {
+        if (inUl) { out.push('</ul>'); inUl = false; }
+        const cells = trim.slice(1, -1).split('|').map(c => c.trim());
+        if (cells.every(c => /^[:\-]+$/.test(c))) {
+          continue;
+        }
+        if (!inTable) {
+          out.push('<table><thead><tr>' + cells.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>');
+          inTable = true;
+        } else {
+          out.push('<tr>' + cells.map(c => '<td>' + c + '</td>').join('') + '</tr>');
+        }
+        continue;
+      } else if (inTable) {
+        out.push('</tbody></table>');
+        inTable = false;
+      }
+      const hm = trim.match(/^(#{1,4})\s+(.*)/);
+      if (hm) {
+        closeLists();
+        out.push('<h4>' + hm[2] + '</h4>');
+        continue;
+      }
+      const lm = trim.match(/^(?:[-*•]|\d+\.)\s+(.*)/);
+      if (lm) {
+        if (!inUl) { out.push('<ul>'); inUl = true; }
+        out.push('<li>' + lm[1] + '</li>');
+        continue;
+      }
+      closeLists();
+      out.push('<p>' + trim + '</p>');
+    }
+    closeLists();
+
+    let html = out.join('\n');
+    codeList.forEach((c, idx) => {
+      html = html.replace('@@CODE_' + idx + '@@', () => c);
+    });
+    mathList.forEach((m, idx) => {
+      html = html.replace('@@MATH_' + idx + '@@', () => m);
+    });
+    return html;
+  }
+
+  function typesetEl(el) {
+    if (window.renderMathInElement && el) {
+      try { window.renderMathInElement(el, KATEX_OPTS); } catch (e) {}
+    }
+  }
+
+  const history = [];
+  let busy = false;
+
+  function appendMsg(role, label, initialHtml) {
+    const wrap = document.createElement('div');
+    wrap.className = 'qa-msg ' + role;
+    const roleDiv = document.createElement('div');
+    roleDiv.className = 'qa-role';
+    roleDiv.textContent = label;
+    const bodyDiv = document.createElement('div');
+    bodyDiv.className = 'qa-body';
+    bodyDiv.innerHTML = initialHtml || '';
+    wrap.appendChild(roleDiv);
+    wrap.appendChild(bodyDiv);
+    msgBox.appendChild(wrap);
+    msgBox.scrollTop = msgBox.scrollHeight;
+    return { wrap, bodyDiv };
+  }
+
+  async function askQuestion(questionText) {
+    const q = (questionText || inputEl.value || '').trim();
+    if (!q || busy) return;
+    busy = true;
+    sendBtn.disabled = true;
+    inputEl.value = '';
+
+    const userBubble = appendMsg('user', '你', '<p>' + escHtml(q) + '</p>');
+    typesetEl(userBubble.bodyDiv);
+    history.push({ role: 'user', content: q });
+
+    const enableThinking = !!(thinkChk && thinkChk.checked);
+    const botBubble = appendMsg('assistant', 'AI', '<p style="color:#64748b">正在基于本篇论文思考回答…</p>');
+    statusEl.textContent = 'AI 正在回答…';
+
+    try {
+      const resp = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          arxiv_id: arxivId,
+          title: paperTitle,
+          context: getCardContext(),
+          messages: history.slice(-8),
+          enable_thinking: enableThinking,
+          stream: true
+        })
+      });
+
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error('HTTP ' + resp.status + ': ' + errText.slice(0, 200));
+      }
+
+      const ctype = resp.headers.get('content-type') || '';
+      if (ctype.includes('text/event-stream') && resp.body) {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buf = '';
+        let answerAcc = '';
+        let reasonAcc = '';
+        let lastRender = 0;
+
+        const renderNow = (force) => {
+          const now = Date.now();
+          if (!force && now - lastRender < 120) return;
+          lastRender = now;
+          let html = '';
+          if (reasonAcc) {
+            html += '<details class="qa-think-box"' + (answerAcc ? '' : ' open') + '><summary>💭 思考过程</summary><div class="qa-think-content">' + escHtml(reasonAcc) + '</div></details>';
+          }
+          const cleanedAns = answerAcc.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+          html += renderMdWithMath(cleanedAns || (reasonAcc ? '' : '…'));
+          botBubble.bodyDiv.innerHTML = html;
+          typesetEl(botBubble.bodyDiv);
+          msgBox.scrollTop = msgBox.scrollHeight;
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop() || '';
+          for (const part of parts) {
+            for (const line of part.split('\n')) {
+              const t = line.trim();
+              if (!t.startsWith('data:')) continue;
+              const d = t.slice(5).trim();
+              if (d === '[DONE]') continue;
+              try {
+                const pkt = JSON.parse(d);
+                if (pkt.error) throw new Error(pkt.error);
+                if (pkt.delta) answerAcc += pkt.delta;
+                if (pkt.reasoning_delta) reasonAcc += pkt.reasoning_delta;
+                renderNow(false);
+              } catch (e) {
+                if (e.message && !e.message.includes('JSON')) throw e;
+              }
+            }
+          }
+        }
+        renderNow(true);
+        const finalAns = answerAcc.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        if (finalAns) {
+          history.push({ role: 'assistant', content: finalAns });
+        }
+      } else {
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || '请求失败');
+        let html = '';
+        if (data.reasoning) {
+          html += '<details class="qa-think-box"><summary>💭 思考过程</summary><div class="qa-think-content">' + escHtml(data.reasoning) + '</div></details>';
+        }
+        html += renderMdWithMath(data.answer || '');
+        botBubble.bodyDiv.innerHTML = html;
+        typesetEl(botBubble.bodyDiv);
+        if (data.answer) {
+          history.push({ role: 'assistant', content: data.answer });
+        }
+      }
+      statusEl.textContent = '回答完成 · 基于本篇论文';
+    } catch (err) {
+      const isHttpsMixed = location.protocol === 'https:' && API_URL.startsWith('http://');
+      const jpCardUrl = 'http://177.2.190.33/cards/' + encodeURIComponent(arxivId) + '.html#paper-qa';
+      botBubble.bodyDiv.innerHTML = '<p style="color:#dc2626">调用 AI 失败：' + escHtml(err.message || String(err)) + '</p>' +
+        (isHttpsMixed ? '<p style="font-size:12.5px">提示：当前页面为 HTTPS，浏览器可能拦截对 HTTP 问答接口的直接请求。请访问 <a href="' + jpCardUrl + '">JP 节点卡片页 (' + jpCardUrl + ')</a> 直接提问。</p>' : '');
+      statusEl.textContent = '请求出错，请重试';
+    } finally {
+      busy = false;
+      sendBtn.disabled = false;
+      msgBox.scrollTop = msgBox.scrollHeight;
+    }
+  }
+
+  sendBtn.addEventListener('click', () => askQuestion());
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      askQuestion();
+    }
+  });
+  sec.querySelectorAll('.qa-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const q = btn.getAttribute('data-q') || btn.textContent;
+      askQuestion(q);
+    });
+  });
+})();
+</script>
+</body>
+</html>
