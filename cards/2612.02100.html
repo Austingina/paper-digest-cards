@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>深读｜UnloadBench</title>
+<style>
+:root {
+  --bg: #ffffff;
+  --ink: #1a1a1a;
+  --muted: #6b6b6b;
+  --line: #e6e6e6;
+  --line-soft: #f0f0f0;
+  --chip: #f3f4f6;
+  --accent: #2563eb;
+  --accent-soft: #eff6ff;
+  --card-pad: 1.1rem;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: #f5f5f4;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.wrap {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1rem 0.75rem 2.5rem;
+}
+.card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+.header {
+  padding: 1.25rem var(--card-pad) 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.55rem;
+  align-items: center;
+  margin-bottom: 0.65rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--chip);
+  color: #374151;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.badge.topic { background: #eff6ff; color: #1d4ed8; }
+.badge.arxiv a { color: inherit; text-decoration: none; }
+.badge.arxiv a:hover { text-decoration: underline; }
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.links {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.65rem;
+  align-items: center;
+}
+.qa-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+.qa-jump:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  text-decoration: none;
+}
+.links .ext-link {
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.links .ext-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.section {
+  padding: 1rem var(--card-pad) 1.05rem;
+  border-bottom: 1px solid var(--line);
+}
+.section:last-child { border-bottom: none; }
+.section h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+.section h3.sub {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: #111;
+}
+.section ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.section li { margin: 0.28rem 0; }
+.section p { margin: 0.35rem 0; }
+.section code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--line-soft);
+  padding: 0.05em 0.35em;
+  border-radius: 4px;
+}
+.section a { color: var(--accent); }
+details.fold {
+  border-bottom: 1px solid var(--line);
+  background: #fafafa;
+}
+details.fold:last-child { border-bottom: none; }
+details.fold > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0.95rem var(--card-pad);
+  font-size: 1.02rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  user-select: none;
+}
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after {
+  content: "展开";
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.12rem 0.55rem;
+  background: #fff;
+}
+details.fold[open] > summary::after { content: "收起"; }
+details.fold .fold-body {
+  padding: 0 var(--card-pad) 1.05rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* Paper Architecture Figure & Walkthrough Box */
+.arch-figure-box {
+  margin: 0.75rem 0 1.05rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.arch-figure-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+.arch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.arch-zoom-link {
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.arch-zoom-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.arch-img-wrap {
+  display: block;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  overflow: hidden;
+}
+.arch-img-wrap img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 4px;
+}
+.arch-walkthrough {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  background: #f8fafc;
+  border-left: 3px solid #2563eb;
+}
+.arch-walk-head {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e3a8a;
+  margin-bottom: 0.4rem;
+}
+.arch-walk-body ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.arch-walk-body li {
+  margin: 0.32rem 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.arch-walk-body p {
+  margin: 0.32rem 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.arch-cap-fold {
+  margin-top: 0.55rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.arch-cap-fold > summary {
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  color: #64748b;
+}
+.arch-cap-text {
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.65rem;
+  background: #f1f5f9;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+/* AI Paper Q&A Section */
+.qa-section {
+  padding: 1.15rem var(--card-pad) 1.25rem;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+}
+.qa-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  margin-bottom: 0.55rem;
+}
+.qa-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 720;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.qa-model-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.qa-paper-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #dbeafe;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 0.7rem;
+  max-width: 100%;
+  word-break: break-word;
+}
+.qa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.8rem;
+}
+.qa-chip {
+  appearance: none;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  border-radius: 999px;
+  padding: 0.28rem 0.7rem;
+  font-size: 12.5px;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+}
+.qa-chip:hover {
+  border-color: #2563eb;
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+.qa-messages {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 0.75rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 0.7rem;
+}
+.qa-msg {
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.qa-msg.assistant {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  align-self: flex-start;
+  width: 100%;
+}
+.qa-msg.user {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  align-self: flex-end;
+  max-width: 90%;
+}
+.qa-msg .qa-role {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+.qa-msg p { margin: 0.35rem 0; }
+.qa-msg p:first-child { margin-top: 0; }
+.qa-msg p:last-child { margin-bottom: 0; }
+.qa-msg ul, .qa-msg ol { margin: 0.35rem 0; padding-left: 1.2rem; }
+.qa-msg li { margin: 0.2rem 0; }
+.qa-msg h3, .qa-msg h4 { margin: 0.55rem 0 0.25rem; font-size: 0.95rem; }
+.qa-msg code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  background: #f1f5f9;
+  padding: 0.08em 0.35em;
+  border-radius: 4px;
+}
+.qa-msg pre {
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 12.5px;
+  margin: 0.45rem 0;
+}
+.qa-msg pre code { background: none; color: inherit; padding: 0; }
+.qa-msg table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5rem 0;
+  font-size: 13px;
+}
+.qa-msg th, .qa-msg td {
+  border: 1px solid #cbd5e1;
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+}
+.qa-msg th { background: #f1f5f9; font-weight: 600; }
+.qa-think-box {
+  margin-bottom: 0.45rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  padding: 0.3rem 0.55rem;
+  font-size: 12.5px;
+  color: #64748b;
+}
+.qa-think-box summary {
+  cursor: pointer;
+  font-weight: 600;
+  user-select: none;
+}
+.qa-think-content {
+  margin-top: 0.35rem;
+  white-space: pre-wrap;
+}
+.qa-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.qa-textarea {
+  width: 100%;
+  min-height: 3.4rem;
+  max-height: 9rem;
+  resize: vertical;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: #fff;
+}
+.qa-textarea:focus {
+  outline: 2px solid #bfdbfe;
+  border-color: #2563eb;
+}
+.qa-Controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.qa-opts {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.qa-opts label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+  user-select: none;
+}
+.qa-send-btn {
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 0.42rem 1rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.qa-send-btn:hover { background: #1d4ed8; }
+.qa-send-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+.footer-note {
+  margin-top: 0.85rem;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (min-width: 640px) {
+  body { font-size: 15.5px; }
+  h1 { font-size: 1.35rem; }
+  .wrap { padding-top: 1.5rem; }
+}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false},{left:'\\(',right:'\\)',display:false},{left:'\\[',right:'\\]',display:true}],throwOnError:false});"></script>
+</head>
+<body>
+<div class="wrap">
+<article class="card">
+<header class="header">
+<div class="meta"><span class="badge topic">π 系列</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.02100" rel="noopener noreferrer" target="_blank">arXiv 2612.02100</a></span><span class="badge">深读</span></div>
+<h1>深读｜UnloadBench</h1>
+<div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2612.02100" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
+</header>
+<section class="section"><h2>问题</h2><ul>
+<li>卡车卸货与混合货物拆垛不是独立抓取序列：每次拉出纸箱都可能拖动相邻箱体、引发上层坍塌，并改变后续观测与可抓取区域，因此单帧检测、单次抓取成功率或开环轨迹指标难以代表整车作业能力。</li>
+<li>现有完整系统通常由厂商在私有现场报告吞吐率，不同系统没有在相同货物、机器人和物理条件下比较；已有仿真任务又常使用规则堆叠、相同方块或直接向策略提供物体位姿。</li>
+<li>普通闭环仿真仍可能奖励不真实行为，例如穿透车厢或纸箱、用过大接触力挤压刚体纸箱，以及把未真正到达输送带的物体声明为成功。</li>
+<li>本文采用冻结的物理场景进行闭环评测：待测系统只能获得传感器流、本体状态和货单，不能读取物体位姿、质量或评测账本；机器人、策略与感知系统均通过统一接口接受基准侧验证。</li>
+<li>作者目标是建立一个可替换机器人、无需向系统暴露真值、能审计物理有效性，并以完整卸货作业而非单次抓取衡量效率与可靠性的统一基准。</li>
+</ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
+  <div class="arch-figure-bar">
+    <span class="arch-badge">📐 论文原版模型结构图（Figure 2）</span>
+    <a href="/assets/figures/2612.02100.png" target="_blank" rel="noopener" class="arch-zoom-link" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2612.02100.png'">🔍 点击放大查看高清原图 ↗</a>
+  </div>
+  <a href="/assets/figures/2612.02100.png" target="_blank" rel="noopener" class="arch-img-wrap" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2612.02100.png'">
+    <img src="/assets/figures/2612.02100.png" onerror="this.onerror=null;this.src='../assets/figures/2612.02100.png'" alt="UnloadBench Figure 2 模型结构图" loading="lazy">
+  </a>
+  <div class="arch-walkthrough"><div class="arch-walk-head">🧭 模型结构图逐模块详解（AI 精读）</div><div class="arch-walk-body"><ul>
+<li><strong>单次抓取（Single picks）</strong>：横轴汇总 mini split 各场景中每次抓取尝试成功交付的物品数，并以同场景 oracle 的结果归一化；每个散点对应一个系统，其横坐标 $x$ 表示局部、单步抓取能力，而非网络特征张量。</li>
+<li><strong>完整任务（Whole jobs）</strong>：纵轴给出系统执行整项搬运任务后的 $\mathrm{UBS}$，同样表示为 oracle 得分的百分比 $y$；该指标纳入连续决策、失败恢复与任务完成度，用于检验单次抓取性能能否累积为全局收益。</li>
+<li><strong>场景分支（Trucks / Pallets）</strong>：Figure 2 分为两条并列评测分支，(a) trucks 与 (b) pallets；两者采用相同的 $(x,y)$ 坐标定义，因此可比较不同场景结构下局部抓取与整项任务表现的耦合关系。</li>
+<li><strong>基线与一致性判据</strong>：对角线 $y=x$ 表示局部和全局相对 oracle 的表现一致；阴影区 $y&lt;x$ 意味着完整任务得分低于单次抓取所暗示的水平。Top-down、random 是 reference stack 的其他规则，$^\dagger$ 标记使用特权信息（Privileged）的系统。</li>
+</ul></div></div>
+  <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 2 Caption）</summary><div class="arch-cap-text">Single picks against whole jobs on the mini split, (a)~trucks and (b)~pallets: items delivered per pick attempt and \ubs in \% of the oracle&#x27;s on the same scenes. Below $y{=}x$ (shaded) a system scores less over the job than its picks suggest. Top-down, random: the reference stack&#x27;s other rules. $^\dagger$Privileged.</div></details>
+</div>
+<ul>
+<li><strong>整体流程</strong>：场景生成器根据任务、难度层级和种子构造并冻结货物布局；机器人插件提供机械臂、底盘、末端执行器、传感器和放置区域；系统从传感器与货单产生抓取级或低层动作；物理仿真执行动作；独立账本和逐帧审计器计算交付、扰动、坍塌、损坏及声明一致性。</li>
+<li><strong>系统侧无真值、基准侧有真值</strong>：待测系统看不到物体位置、质量和账本，基准则使用内部真值确认物体是否被搬运、释放并稳定停在输送带上，同时核验系统报告的抓取成功，避免系统自行定义成功。</li>
+<li><strong>两级控制接口</strong>：抓取级接口输入表面点、法向以及可选的吸盘姿态和启用区域，由统一 pick executor 完成底盘调整、接近、吸附、拉出、搬运和放置；低层接口直接接收关节、工具位姿、底盘、升降和真空区域命令，不附带规划或安全保护，供端到端策略使用。</li>
+<li><strong>物理有效性作为得分前提</strong>：基准逐帧检查机器人、载荷、车体、输送带及机器人自身之间的穿透和倾覆风险；超过阈值的穿透会使整段 episode 作废，纸箱过度压入或承受过大力则计为损坏，而不是继续把刚体仿真中的“成功”计入成绩。</li>
+<li><strong>机器人无关的吸附与动态载荷模型</strong>：吸盘只有在接触纸箱表面且完整落在表面内时才能密封；真空根据发生器流量、开放吸盘泄漏和纸板孔隙计算。被抓纸箱仍是由有限吸附力牵引的动态刚体，可能滞后、剥离或带走接触开放真空区的邻箱。</li>
+<li><strong>系统对照保持执行条件一致</strong>：特权 oracle、参考感知栈、VLM picker、双世界模型等抓取级方法共用 pick executor，以隔离选点能力；作者的双世界模型不修改执行器，而是预测候选抓取的结果及其对剩余货堆的影响，再对候选进行排序。所给正文未披露其网络结构、损失函数和训练超参。</li>
+<li><strong>机器人设计也可评测</strong>：机器人以 YAML 插件描述，oracle 在同一批场景上给出不同机械本体的能力上限，使基准不仅比较算法，也能在制造前比较机械臂、底盘、夹具和传感器设计。</li>
+</ul></section><section class="section"><h2>实验与结果</h2><ul>
+<li><strong>完整测试集的主结果</strong>：卡车卸货中，特权 oracle 的总体 UBS 为 <strong>68.4</strong>，作者双世界模型为 <strong>38.8</strong>，参考感知栈仅为 <strong>3.4</strong>；对应 ECPH 分别为 <strong>83、53、20</strong>。俯视条件更好的拆垛任务中，三者 UBS 分别为 <strong>89.0、74.3、49.6</strong>，ECPH 为 <strong>199、140、105</strong>。</li>
+<li><strong>遮挡显著放大系统与物理上限的差距</strong>：完整测试集上，双世界模型在卡车 T0–T3 的 UBS 为 <strong>96.0、33.1、15.4、10.6</strong>，而 oracle 为 <strong>95.5、75.2、54.3、48.5</strong>。模型在规则载荷上接近 oracle，但随遮挡、倒塌和异形包裹增加而迅速退化；在拆垛 T0–T3 上则达到 <strong>87.9、91.0、61.7、56.4</strong>。</li>
+<li><strong>单次抓取指标会压缩完整作业差距</strong>：作者报告，卡车任务中双世界模型每次抓取交付物品数达到 oracle 的 <strong>83%</strong>，但完整作业 UBS 只有 oracle 的 <strong>57%</strong>；参考栈对应比例为 <strong>43%</strong> 和 <strong>5%</strong>。这直接支持使用闭环整车作业而非单抓结果进行评测。</li>
+<li><strong>端到端策略在该协议下几乎失效</strong>：在 160 场景 mini split 上，微调后的 <strong>π0.5</strong> 和 <strong>ACT</strong> 在卡车与拆垛两项任务中的各层 UBS 均为 <strong>0.0</strong>，ECPH 也均为 <strong>0</strong>。π0.5 的有效 episode 比例为卡车 <strong>99%</strong>、拆垛 <strong>100%</strong>，ACT 为 <strong>91%</strong> 和 <strong>100%</strong>，说明“未交付”不能简单等同于所有 episode 都被物理审计作废。</li>
+<li><strong>物理审计揭示端到端控制的额外风险</strong>：作者在引言中报告，抓取级系统的 <strong>3,480</strong> 个 episode 中只有 <strong>13</strong> 个依赖现实机器人无法执行的动作；端到端策略则在 <strong>42%–88%</strong> 的 episode 中出现压入或压坏纸箱的行为。该比例描述的是压入/损坏行为，不应与表中的 Valid 比例混为一谈。</li>
+<li><strong>机器人结构会改变任务上限</strong>：mini split 的扩展赛道中，重新设计机器人在卡车和拆垛上的 oracle UBS 分别为 <strong>57.6</strong> 和 <strong>85.5</strong>，ECPH 为 <strong>99</strong> 和 <strong>214</strong>；商业卸货机插件对应为 <strong>39.8、17.8</strong> 和 <strong>76、56</strong>。这说明同一场景和评测器也可用于定位机械本体与任务匹配问题。</li>
+</ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
+<li><strong>仿真到真实仍是主要外推风险</strong>：场景由现场照片、交付记录和商业机器抓取数据校准，但最终分数来自 Isaac Sim 中的刚体、吸附、接触和纸箱损坏近似；与真实部署数据“比较”不等于已经证明 UBS 能精确预测真实吞吐率或故障率。</li>
+<li><strong>场景来源存在覆盖边界</strong>：测试场景覆盖多类车辆、托盘和四个难度层级，但主要依据合作方商业卸货部署构建。不同国家的纸箱标准、软包装比例、潮湿纸板、破损货物和特殊装载习惯是否被充分覆盖，所给正文没有证据。</li>
+<li><strong>端到端基线证据受协议与训练细节限制</strong>：π0.5 和 ACT 只在 mini split 表中报告，且提供的正文没有给出微调数据组成、训练步数、动作离散方式、观测历史长度或检查点选择，因而不能把零分泛化为这些模型在所有卸货接口下都不可用。</li>
+<li><strong>物理阈值需要真实标定和敏感性分析</strong>：可以系统扫描穿透、压入、接触力、稳定时间和扰动距离阈值，观察系统排名是否稳定，并用不同纸箱材质、尺寸和含水率的真实压缩实验校准损坏模型。</li>
+<li><strong>可执行的后续实验</strong>：在同一冻结场景上分别评测“VLA 直接低层控制”“VLA 输出抓取候选＋统一执行器”“VLA 输出候选＋双世界模型重排”，同时记录交付率、错误声明、扰动、损坏和恢复次数，从而区分语义选点、接触预测与运动执行各自造成的损失。</li>
+<li><strong>可扩展恢复能力评测</strong>：为夹取失败、纸箱滑落、邻箱坍塌和视野被遮挡建立事件标签，并允许策略触发重新观察、后退、换吸盘区域或切换候选；比较无恢复、规则恢复和学习式恢复在长时程 UBS 与有效 episode 比例上的差异。</li>
+</ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
+<li><strong>仿真平台</strong>：Isaac Sim；场景使用 PhysX TGS 以 <strong>240 Hz</strong> 沉降，固定 CPU 型号和单物理线程下 episode 可确定复现。</li>
+<li><strong>任务 A：卡车卸货</strong>：ISO 20 ft、40 ft、40 ft high-cube 集装箱，53 ft 半挂车或 <strong>7.3 m</strong> 厢式货车中的地板装载货物，逐件搬运至机器人输送带。</li>
+<li><strong>任务 B：混合拆垛</strong>：EUR 或 GMA 托盘，堆叠高度最高 <strong>1.8 m</strong>，逐件搬运至单元输送带。</li>
+<li><strong>测试规模</strong>：每个任务、每个难度层级 <strong>125</strong> 个冻结场景，共 <strong>1,000</strong> 个完整测试场景；每组前 <strong>20</strong> 个组成共 <strong>160</strong> 场景的 mini split；另有 <strong>160</strong> 个冻结 dev 场景和 \(10^6\) 个 train seeds。</li>
+<li><strong>难度层级</strong>：T0 为规则、单一或模块化载荷；T1 引入多类纸箱与交错堆叠；T2 加入更多小包裹、缺箱、倾斜、旋转和地面杂物；T3 增加坍塌、软袋和邮寄筒等复杂情况。</li>
+<li><strong>场景依据</strong>：使用合作方客户现场的 <strong>181</strong> 张真实载荷照片校准难度；测试集中有 <strong>183/1,000</strong> 个场景的货墙表面由留出的 SCD 照片重建。</li>
+<li><strong>训练数据发布</strong>：<strong>300,800</strong> 帧标注深度图、约 <strong>33k</strong> 帧写实 RGB-D 和约 <strong>3.5k</strong> 个经验证的抓取结果；深度数据使用机器人较早版本的相机布局渲染。</li>
+<li><strong>主赛道机器人</strong>：卡车任务采用移动式 FANUC M-710iD/70、升降底座、车载输送带和 <strong>0.40 × 0.23 m</strong> 的 40 吸盘/12 真空区末端，并带两根托齿；拆垛采用固定式 FANUC R-2000iC/165F 和 <strong>0.60 × 0.40 m</strong> 的 32 真空区泡棉夹具。</li>
+<li><strong>传感器</strong>：卡车机器人配桅杆相机、三个低位机身相机、腕部相机和 360° 激光雷达；拆垛机器人配顶部相机。深度模型包含随距离平方增长的噪声、双目阴影、深度边缘与掠射角失败，以及暗色纸箱、薄膜、软袋和金属表面的丢失。</li>
+<li><strong>系统输入</strong>：传感器流、本体状态，以及 episode 开始时给出的物品类型、尺寸和数量货单；不提供物体位姿、质量或账本。</li>
+<li><strong>交付判定</strong>：物品须被机器人持有至少 <strong>0.3 s</strong>，释放后位于输送带上，并以低于 <strong>2 cm/s</strong> 的竖直速度稳定 <strong>0.25 s</strong>；掉出输送带会撤销交付。</li>
+<li><strong>扰动与坍塌判定</strong>：未交付物品相对初始位姿移动超过 <strong>5 cm</strong> 计为 disturbed；下降超过 <strong>15 cm</strong> 或倾斜超过 <strong>30°</strong> 计为 collapsed。</li>
+<li><strong>物理审计阈值</strong>：机器人或载荷对车体、输送带或机器人自身穿透超过 <strong>5 mm</strong>，或机器人存在倾覆风险，episode 作废；纸箱被压入超过 <strong>5 mm</strong> 或受力超过 <strong>2.5 kN</strong> 计为损坏。</li>
+<li><strong>场景稳定性检查</strong>：候选场景沉降后保持 <strong>2 s</strong>；若物品移动或倾斜超限，或在没有上方载荷后仍无法取下，则整场重新生成。1,000 个测试场景中有 <strong>912</strong> 个首次生成即通过。</li>
+<li><strong>比较系统</strong>：特权 oracle、使用真值但按感知障碍规划的变体、参考感知栈、top-down/random 规则、VLM picker、32B 模型、微调 π0.5、ACT，以及作者的双世界模型。π0.5 和 ACT 的具体检查点、训练步数及超参在所给正文中未披露。</li>
+</ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
+<li>推荐这篇的核心原因不是它提出了新的 π 系列模型，而是它构造了一个能让通用 VLA 暴露长时程接触失败的工业闭环考场：单次动作看似合理，并不保证整车卸载时持续交付、避免坍塌并满足物理约束。</li>
+<li>它还把“系统说成功”和“环境验证成功”分开，并同时报告效率、货物扰动、损坏和物理有效性，适合作为 OpenPI 或其他 VLA 执行栈的外部评测与安全监控层。</li>
+</ul>
+<h3 class="sub">与π系列的关系</h3>
+<ul>
+<li>本文<strong>不是</strong> π0、π0-FAST、π0.5 或 OpenPI 的扩展，也没有继承或修改其模型骨干；主要贡献是闭环基准、机器人插件、统一执行器、独立账本、物理有效性审计，以及用于候选抓取结果预测和重排的双世界模型。</li>
+<li>π0.5 仅作为端到端低层策略基线出现，并标注为经过微调；提供的正文没有报告 π0、π0-FAST 或 OpenPI 基线，也没有说明 π0.5 是否通过 OpenPI 实现。</li>
+<li>π0.5 与抓取级方法的接口并不完全等价：抓取级系统把表面点和法向交给带规划与执行保护的统一 pick executor，端到端策略则直接输出低层命令，且没有额外规划或防护。因此零 UBS 同时反映了策略、动作接口、接触控制和长时程恢复能力，不能仅归因于视觉语言骨干。</li>
+<li>对 π 系列最有价值的结论是：若只报告单次抓取成功率，可能严重高估工业作业能力；卡车环境中的侧视遮挡、货堆重排和错误累积，需要通过完整闭环 episode 才能显现。</li>
+</ul>
+<h3 class="sub">对Austin研究的启发</h3>
+<ul>
+<li><strong>先做接口分层消融</strong>：为 OpenPI 同时实现两种适配器——直接输出低层动作，以及输出“表面点＋法向＋夹具姿态＋真空区”的抓取意图并调用统一执行器；固定场景和机器人后比较 UBS、ECPH、损坏率与有效 episode 比例。</li>
+<li><strong>把引导场 \(G\) 的条件遵循变成可审计事件</strong>：对禁止接触区域、最大推压力、允许抓取面和邻箱稳定性建立逐帧约束日志，不只检查最终是否交付；分别统计“违反引导但碰巧成功”和“遵循引导却执行失败”的比例。</li>
+<li><strong>增加结果预测外挂层</strong>：不必先改动 π 模型权重，可让 OpenPI 生成多个短程候选，再训练轻量世界模型预测抓取成功、邻箱位移、坍塌和损坏风险，用风险调整后的价值重排候选，直接检验本文双世界模型思路能否迁移到 VLA。</li>
+<li><strong>建立闭环恢复基准</strong>：在固定 episode 中注入吸附泄漏、深度缺失、纸箱滑落和邻箱坍塌，要求策略在下一观测后重新规划；把恢复后完成率与首次动作成功率分开报告。</li>
+<li><strong>监控声明与事实的一致性</strong>：OpenPI 执行器应输出结构化声明，如“已抓住”“已释放”“已交付”和“需要重观测”，但最终状态由环境账本确认；这样可以量化 VLA 的状态估计错误，而不是把所有失败归入运动控制。</li>
+<li><strong>避免只用规则载荷调参</strong>：本文中双世界模型的卡车 UBS 从 T0 的 <strong>96.0</strong> 降到 T3 的 <strong>10.6</strong>，提示训练和验证必须覆盖遮挡、倒塌与软包装，而不能只在整齐纸箱墙上验证接口。</li>
+</ul>
+<h3 class="sub">一句话总结</h3>
+<p>清华大学、北京理工大学珠海校区、中北大学及 SENAD 等机构的作者提出 UnloadBench，以 1,000 个冻结场景、独立账本和物理审计评测完整卸货闭环；在统一执行条件下，双世界模型于卡车/拆垛取得 <strong>38.8/74.3 UBS</strong>，低于 oracle 的 <strong>68.4/89.0</strong>，而 mini split 上微调 π0.5 与 ACT 均为 <strong>0 UBS</strong>。</p></div></details>
+<section id="paper-qa" class="qa-section" data-arxiv="2612.02100" data-title="UnloadBench">
+  <div class="qa-head">
+    <h2 class="qa-title">🤖 AI 论文问答</h2>
+    <span class="qa-model-badge">AI</span>
+  </div>
+  <div class="qa-paper-pill">📌 默认选中本篇：2612.02100 · UnloadBench</div>
+  <div class="qa-chips">
+    <button type="button" class="qa-chip" data-q="这篇论文的核心创新和解决的痛点是什么？">这篇论文的核心创新和解决的痛点是什么？</button>
+    <button type="button" class="qa-chip" data-q="请详细讲讲它的方法模块和公式原理">请详细讲讲它的方法模块和公式原理</button>
+    <button type="button" class="qa-chip" data-q="实验是怎么设计的，关键结果提升了多少？">实验是怎么设计的，关键结果提升了多少？</button>
+    <button type="button" class="qa-chip" data-q="跟 π0 / π0.5 等主流 VLA 相比有什么异同或启发？">跟 π0 / π0.5 等主流 VLA 相比有什么异同或启发？</button>
+  </div>
+  <div class="qa-messages" id="qa-messages">
+    <div class="qa-msg assistant">
+      <div class="qa-role">AI 论文助读</div>
+      <div class="qa-body">已默认选中本篇论文<strong>《UnloadBench》</strong>（arXiv: 2612.02100）并加载全文深读上下文。可点击上方快捷问题或直接输入提问，我将基于本篇论文为你解答。</div>
+    </div>
+  </div>
+  <div class="qa-input-row">
+    <textarea id="qa-input" class="qa-textarea" rows="2" placeholder="围绕本篇论文提问（Enter 发送，Shift+Enter 换行）…"></textarea>
+    <div class="qa-Controls">
+      <div class="qa-opts">
+        <label><input type="checkbox" id="qa-think"> 深度思考</label>
+        <span id="qa-status">基于本篇深读与原文回答</span>
+      </div>
+      <button type="button" id="qa-send" class="qa-send-btn">提问</button>
+    </div>
+  </div>
+</section>
+</article>
+<footer class="foot"><p class="footer-note">论文深读卡片 · 主栏始终展开 · 实验设置 / AI导读可折叠 · 内置 AI 问答</p></footer>
+</div>
+<script>
+(function(){
+  const sec = document.getElementById('paper-qa');
+  if (!sec) return;
+  const arxivId = sec.getAttribute('data-arxiv') || '';
+  const paperTitle = sec.getAttribute('data-title') || document.title || '';
+  const msgBox = document.getElementById('qa-messages');
+  const inputEl = document.getElementById('qa-input');
+  const sendBtn = document.getElementById('qa-send');
+  const thinkChk = document.getElementById('qa-think');
+  const statusEl = document.getElementById('qa-status');
+
+  const API_URL = (location.hostname === '177.2.190.33' || location.hostname === '100.101.204.97')
+    ? '/api/paper-qa'
+    : 'http://177.2.190.33/api/paper-qa';
+
+  const KATEX_OPTS = {
+    delimiters: [
+      {left: '$$', right: '$$', display: true},
+      {left: '$', right: '$', display: false},
+      {left: '\\(', right: '\\)', display: false},
+      {left: '\\[', right: '\\]', display: true}
+    ],
+    throwOnError: false
+  };
+
+  function getCardContext() {
+    const clone = document.querySelector('.card') ? document.querySelector('.card').cloneNode(true) : document.body.cloneNode(true);
+    const qa = clone.querySelector('#paper-qa');
+    if (qa) qa.remove();
+    clone.querySelectorAll('script, style').forEach(el => el.remove());
+    return (clone.innerText || clone.textContent || '').trim().slice(0, 16000);
+  }
+
+  function escHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function renderMdWithMath(raw) {
+    if (!raw) return '';
+    const mathList = [];
+    const stash = (m) => {
+      const idx = mathList.length;
+      mathList.push(escHtml(m));
+      return '@@MATH_' + idx + '@@';
+    };
+    let s = String(raw)
+      .replace(/\$\$[\s\S]+?\$\$/g, stash)
+      .replace(/\\\[[\s\S]+?\\\]/g, stash)
+      .replace(/\$[^$\n]+?\$/g, stash)
+      .replace(/\\\([\s\S]+?\\\)/g, stash);
+
+    const codeList = [];
+    s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = codeList.length;
+      codeList.push('<pre><code>' + escHtml(code.replace(/\n$/, '')) + '</code></pre>');
+      return '@@CODE_' + idx + '@@';
+    });
+
+    s = escHtml(s);
+    s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+
+    const lines = s.split('\n');
+    const out = [];
+    let inUl = false;
+    let inTable = false;
+
+    const closeLists = () => {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (inTable) { out.push('</tbody></table>'); inTable = false; }
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const trim = ln.trim();
+      if (!trim) {
+        closeLists();
+        continue;
+      }
+      if (/^@@CODE_\d+@@$/.test(trim)) {
+        closeLists();
+        out.push(trim);
+        continue;
+      }
+      if (trim.startsWith('|') && trim.endsWith('|') && trim.split('|').length > 3) {
+        if (inUl) { out.push('</ul>'); inUl = false; }
+        const cells = trim.slice(1, -1).split('|').map(c => c.trim());
+        if (cells.every(c => /^[:\-]+$/.test(c))) {
+          continue;
+        }
+        if (!inTable) {
+          out.push('<table><thead><tr>' + cells.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>');
+          inTable = true;
+        } else {
+          out.push('<tr>' + cells.map(c => '<td>' + c + '</td>').join('') + '</tr>');
+        }
+        continue;
+      } else if (inTable) {
+        out.push('</tbody></table>');
+        inTable = false;
+      }
+      const hm = trim.match(/^(#{1,4})\s+(.*)/);
+      if (hm) {
+        closeLists();
+        out.push('<h4>' + hm[2] + '</h4>');
+        continue;
+      }
+      const lm = trim.match(/^(?:[-*•]|\d+\.)\s+(.*)/);
+      if (lm) {
+        if (!inUl) { out.push('<ul>'); inUl = true; }
+        out.push('<li>' + lm[1] + '</li>');
+        continue;
+      }
+      closeLists();
+      out.push('<p>' + trim + '</p>');
+    }
+    closeLists();
+
+    let html = out.join('\n');
+    codeList.forEach((c, idx) => {
+      html = html.replace('@@CODE_' + idx + '@@', () => c);
+    });
+    mathList.forEach((m, idx) => {
+      html = html.replace('@@MATH_' + idx + '@@', () => m);
+    });
+    return html;
+  }
+
+  function typesetEl(el) {
+    if (window.renderMathInElement && el) {
+      try { window.renderMathInElement(el, KATEX_OPTS); } catch (e) {}
+    }
+  }
+
+  const history = [];
+  let busy = false;
+
+  function appendMsg(role, label, initialHtml) {
+    const wrap = document.createElement('div');
+    wrap.className = 'qa-msg ' + role;
+    const roleDiv = document.createElement('div');
+    roleDiv.className = 'qa-role';
+    roleDiv.textContent = label;
+    const bodyDiv = document.createElement('div');
+    bodyDiv.className = 'qa-body';
+    bodyDiv.innerHTML = initialHtml || '';
+    wrap.appendChild(roleDiv);
+    wrap.appendChild(bodyDiv);
+    msgBox.appendChild(wrap);
+    msgBox.scrollTop = msgBox.scrollHeight;
+    return { wrap, bodyDiv };
+  }
+
+  async function askQuestion(questionText) {
+    const q = (questionText || inputEl.value || '').trim();
+    if (!q || busy) return;
+    busy = true;
+    sendBtn.disabled = true;
+    inputEl.value = '';
+
+    const userBubble = appendMsg('user', '你', '<p>' + escHtml(q) + '</p>');
+    typesetEl(userBubble.bodyDiv);
+    history.push({ role: 'user', content: q });
+
+    const enableThinking = !!(thinkChk && thinkChk.checked);
+    const botBubble = appendMsg('assistant', 'AI', '<p style="color:#64748b">正在基于本篇论文思考回答…</p>');
+    statusEl.textContent = 'AI 正在回答…';
+
+    try {
+      const resp = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          arxiv_id: arxivId,
+          title: paperTitle,
+          context: getCardContext(),
+          messages: history.slice(-8),
+          enable_thinking: enableThinking,
+          stream: true
+        })
+      });
+
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error('HTTP ' + resp.status + ': ' + errText.slice(0, 200));
+      }
+
+      const ctype = resp.headers.get('content-type') || '';
+      if (ctype.includes('text/event-stream') && resp.body) {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buf = '';
+        let answerAcc = '';
+        let reasonAcc = '';
+        let lastRender = 0;
+
+        const renderNow = (force) => {
+          const now = Date.now();
+          if (!force && now - lastRender < 120) return;
+          lastRender = now;
+          let html = '';
+          if (reasonAcc) {
+            html += '<details class="qa-think-box"' + (answerAcc ? '' : ' open') + '><summary>💭 思考过程</summary><div class="qa-think-content">' + escHtml(reasonAcc) + '</div></details>';
+          }
+          const cleanedAns = answerAcc.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+          html += renderMdWithMath(cleanedAns || (reasonAcc ? '' : '…'));
+          botBubble.bodyDiv.innerHTML = html;
+          typesetEl(botBubble.bodyDiv);
+          msgBox.scrollTop = msgBox.scrollHeight;
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop() || '';
+          for (const part of parts) {
+            for (const line of part.split('\n')) {
+              const t = line.trim();
+              if (!t.startsWith('data:')) continue;
+              const d = t.slice(5).trim();
+              if (d === '[DONE]') continue;
+              try {
+                const pkt = JSON.parse(d);
+                if (pkt.error) throw new Error(pkt.error);
+                if (pkt.delta) answerAcc += pkt.delta;
+                if (pkt.reasoning_delta) reasonAcc += pkt.reasoning_delta;
+                renderNow(false);
+              } catch (e) {
+                if (e.message && !e.message.includes('JSON')) throw e;
+              }
+            }
+          }
+        }
+        renderNow(true);
+        const finalAns = answerAcc.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        if (finalAns) {
+          history.push({ role: 'assistant', content: finalAns });
+        }
+      } else {
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || '请求失败');
+        let html = '';
+        if (data.reasoning) {
+          html += '<details class="qa-think-box"><summary>💭 思考过程</summary><div class="qa-think-content">' + escHtml(data.reasoning) + '</div></details>';
+        }
+        html += renderMdWithMath(data.answer || '');
+        botBubble.bodyDiv.innerHTML = html;
+        typesetEl(botBubble.bodyDiv);
+        if (data.answer) {
+          history.push({ role: 'assistant', content: data.answer });
+        }
+      }
+      statusEl.textContent = '回答完成 · 基于本篇论文';
+    } catch (err) {
+      const isHttpsMixed = location.protocol === 'https:' && API_URL.startsWith('http://');
+      const jpCardUrl = 'http://177.2.190.33/cards/' + encodeURIComponent(arxivId) + '.html#paper-qa';
+      botBubble.bodyDiv.innerHTML = '<p style="color:#dc2626">调用 AI 失败：' + escHtml(err.message || String(err)) + '</p>' +
+        (isHttpsMixed ? '<p style="font-size:12.5px">提示：当前页面为 HTTPS，浏览器可能拦截对 HTTP 问答接口的直接请求。请访问 <a href="' + jpCardUrl + '">JP 节点卡片页 (' + jpCardUrl + ')</a> 直接提问。</p>' : '');
+      statusEl.textContent = '请求出错，请重试';
+    } finally {
+      busy = false;
+      sendBtn.disabled = false;
+      msgBox.scrollTop = msgBox.scrollHeight;
+    }
+  }
+
+  sendBtn.addEventListener('click', () => askQuestion());
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      askQuestion();
+    }
+  });
+  sec.querySelectorAll('.qa-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const q = btn.getAttribute('data-q') || btn.textContent;
+      askQuestion(q);
+    });
+  });
+})();
+</script>
+</body>
+</html>
