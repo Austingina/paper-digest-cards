@@ -518,15 +518,15 @@ details.fold .fold-body {
 <div class="wrap">
 <article class="card">
 <header class="header">
-<div class="meta"><span class="badge topic">π 系列</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2611.39515" rel="noopener noreferrer" target="_blank">arXiv 2611.39515</a></span><span class="badge">深读</span></div>
+<div class="meta"><span class="badge topic">交互表示与组合泛化</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2611.39515" rel="noopener noreferrer" target="_blank">arXiv 2611.39515</a></span><span class="badge">深读</span></div>
 <h1>深读｜Sight</h1>
 <div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2611.39515" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
 </header>
 <section class="section"><h2>问题</h2><ul>
-<li>在双臂、多物体场景中，策略可能生成物理上可执行的轨迹，却使用错误的机械臂或操作错误的对象；连续 action chunk 甚至可能先后趋向不同候选目标。</li>
-<li>常规任务后训练容易依赖“场景—动作”相关性：即使指令改变，策略仍可能复现训练中常见的机械臂或目标偏好。已有研究也表明，策略表征中编码了目标信息，并不等于该信息真正控制了动作选择。</li>
-<li>本文同时考察 RoboTwin 2.0 仿真和 Tianji M6 真机。策略按闭环方式重复观测并规划 action chunk；区域预测器仅用于训练，部署时仍使用完整的三路 RGB、机器人状态和语言指令。</li>
-<li>作者目标是通过统一的“机械臂—目标实例”分配，将语言意图与视觉证据绑定，在不增加部署接口和在线区域预测开销的前提下，提高双臂 VLA 对指定机械臂、指定目标及二者联合分配的遵循能力。</li>
+<li>双臂、多物体场景往往同时存在多个物理上可行的动作；常规任务后训练可能学到熟悉的“场景—动作”关联，导致动作本身可执行，却使用了错误手臂或操作了错误实例。</li>
+<li>仅在策略表征中编码目标信息，并不意味着该信息真正控制执行；分块动作还可能在连续重规划时转向不同候选目标，暴露出执行意图无法持续维持的问题。</li>
+<li>该工作同时覆盖 RoboTwin 2.0 仿真与 Tianji M6 真机，策略按动作块预测并在执行部分动作后重新观测、闭环重规划；部署仍使用原始多视角 RGB、机器人状态和语言接口。</li>
+<li>作者目标是让后训练策略把任务要求、执行臂和目标实例绑定为同一个可执行意图，在不增加部署期区域预测器的前提下，提高选臂、选目标及二者联合分配的可靠性。</li>
 </ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
   <div class="arch-figure-bar">
     <span class="arch-badge">📐 论文原版模型结构图（Figure 1）</span>
@@ -544,63 +544,58 @@ details.fold .fold-body {
   <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 1 Caption）</summary><div class="arch-cap-text">Sight anchors execution intent through shared semantic and spatial supervision. The center illustrates how an explicit arm--target assignment specifies the instruction and the target-and-end-effector regions used for offline supervision. The side panels show representative attention and execution examples for the baseline and Sight. Region prediction is used during training; deployment retains the original policy interface. Quantitative task results appear in Tables and.</div></details>
 </div>
 <ul>
-<li><strong>整体流程</strong>：ECR 先将任务要求、执行臂和可区分的目标实例写入统一语言条件；ICSA 再把同一分配转换为目标与活动末端执行器的区域先验及视角选择规则；策略联合优化动作损失和注意力对齐损失，部署时只保留原策略。</li>
-<li><strong>Embodied Collaborative Representation（ECR）</strong>：对每条示范记录执行臂 \(e\) 和目标 \(z\)，通过模板把任务描述、臂名称及目标的类别、颜色或空间关系组合成显式指令。该指令同时供动作策略和离线区域预测器使用。</li>
-<li><strong>Interaction-Centric Spatial Anchoring（ICSA）</strong>：使用 SAM 2.1 标注关键帧中的目标和活动末端执行器，再用 MatAnyone 传播软区域；单臂任务的监督区域是目标与该臂末端区域的像素级并集，双臂同步任务则包含两个目标和两个活动末端。</li>
-<li><strong>按执行分配选择监督视角</strong>：单臂操作只在头部相机和活动臂腕部相机上施加辅助注意力监督；同步双臂操作使用头部及两侧腕部视角。未选视角仍作为策略输入，只是不进入辅助损失。</li>
-<li><strong>注意力与动作联合学习</strong>：将视觉—语言前缀到图像 token 的注意力与离线区域权重对齐；当辅助梯度与动作梯度冲突时，采用单侧梯度投影，保留动作梯度并削弱冲突的辅助分量。</li>
-<li><strong>相对基础策略改动</strong>：Sight 不是新 VLA 骨干，而是用于任务后训练的语义与空间监督框架。它对 \(\pi_{0.5}\) 策略参数进行后训练，但冻结区域预测器；推理时不使用预测器、缓存掩码或注意力损失，完整 RGB 输入和原部署接口均不改变。</li>
+<li><strong>整体流程</strong>：示教中的任务要求、执行臂和目标实例先由 ECR 编成显式语言条件；ICSA 再将同一分配关系转换为目标与活动末端执行器的区域先验及视角选择规则，以辅助损失监督策略注意力；部署时移除区域预测器和辅助损失，仅保留原策略输入输出接口。</li>
+<li><strong>Embodied Collaborative Representation（ECR）</strong>：用模板组合任务描述、左右执行臂和可观察的目标属性，如类别、颜色或空间关系。该语言同时条件化动作策略与离线区域预测器，使不同的“手臂—目标”选择不再隐含于轨迹相关性中。</li>
+<li><strong>Interaction-Centric Spatial Anchoring（ICSA）</strong>：将指定目标和活动末端执行器的软区域取像素级并集；单臂任务用头部视角与对应活动腕部视角监督，双臂同时操作则使用头部及两个腕部视角。所有三个 RGB 视角始终输入策略，视角规则只决定辅助注意力损失作用在哪里。</li>
+<li>区域标签由 SAM 2.1 在关键帧中确定实例，再由 MatAnyone 传播；语言条件区域预测器从五帧图像片段生成软区域，训练完成后被冻结，并在策略后训练前离线缓存预测结果。</li>
+<li>ICSA 将视觉—语言前缀对图像 token 的注意力与下采样到 \(16\times16\) token 网格的区域权重对齐；只对掩码质量有效的样本和指定视角计算归一化的平方误差。</li>
+<li>Sight 集成到 π0.5 的 flow-matching 后训练中。动作损失保持为主目标；当区域辅助梯度与动作梯度冲突时，作者对辅助梯度做单向投影，而不修改动作梯度。相对标准后训练，策略架构、完整 RGB 输入和部署接口未改变，新增的是显式语义绑定与训练期空间注意力监督。</li>
 </ul></section><section class="section"><h2>实验与结果</h2><ul>
-<li>集成到 \(\pi_{0.5}\) 后，Sight 在四项 RoboTwin 2.0 任务上的平均成功率较标准后训练提高 <strong>13.75 个百分点</strong>，相对提升 <strong>34.0%</strong>。所给正文片段没有列出四项任务各自的完整成功率。</li>
-<li>在场景中额外加入两个干扰瓶时，\(\pi_{0.5}\) 实验的成功率由 <strong>8% 提升至 16%</strong>，说明收益并不只出现在原始候选物体配置中。</li>
-<li>在相同显式语言条件下，完整 Sight 比仅使用 ECR 的后训练高 <strong>11.50 个百分点</strong>，将增益更直接地归因于区域引导的注意力学习；完整 Sight 比 ICSA-only 高 <strong>6.25 个百分点</strong>，表明显式语义分配同样必要。</li>
-<li>在 Tianji M6 真机上，机械臂指定、目标选择和机械臂—目标联合分配三类实验的四舍五入平均成功率由 <strong>47% 提升至 83%</strong>；三类任务分别提升 <strong>37、29、43 个百分点</strong>。</li>
-<li>将方法迁移至 OpenVLA-OFT 后，平均成功率由 <strong>11.25% 提升至 21.50%</strong>，增加 <strong>10.25 个百分点</strong>；正文还报告其干扰条件成功率提高 <strong>8 个百分点</strong>，但当前提供片段未给出该条件的起止绝对值。</li>
-<li>定性案例中，在“左臂操作蓝色杯子”的相同指令下，基线未能提起杯子，而 Sight 使用指定机械臂完成抓取；这与论文关注的“动作可执行但执行对象或机械臂错误”失败模式直接对应。</li>
+<li>在四项 RoboTwin 2.0 任务上，Sight 集成到 π0.5 后，平均成功率比标准后训练提高 <strong>13.75 个百分点</strong>，对应 <strong>34.0% 相对提升</strong>。</li>
+<li>在显式语言条件完全相同的对照中，完整 Sight 比 <strong>ECR-only</strong> 高 <strong>11.50 个百分点</strong>，说明增益并非仅来自把手臂和目标写进指令；与使用原始语言的 <strong>ICSA-only</strong> 相比则高 <strong>6.25 个百分点</strong>。</li>
+<li>迁移到 OpenVLA-OFT 后，四任务平均成功率由 <strong>11.25% 提升至 21.50%</strong>，增加 <strong>10.25 个百分点</strong>；加入两个额外干扰瓶时，成功率由 <strong>8% 提升至 16%</strong>。</li>
+<li>Tianji M6 真机实验覆盖手臂指定、目标选择和手臂—目标联合分配：三类实验的四舍五入平均成功率由 <strong>47% 提升至 83%</strong>；相应增益分别为 <strong>37、29、43 个百分点</strong>。</li>
+<li>定性序列显示，在相同“左臂操作蓝色杯子”的指令下，基线未能提起杯子，而 Sight 使用指定手臂完成抓取。论文也指出，基线可能在连续动作块间靠近不同候选目标，Sight 的目的正是维持同一执行分配。</li>
+<li>这些结果证明了指定协议下选臂和选目标的一致性改善，但提供的正文节选未包含完整逐任务表格、方差、随机种子或统计显著性，不能据此补写各任务的绝对成功率。</li>
 </ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
-<li>当前证据主要来自四项 RoboTwin 2.0 任务和 Tianji M6 双臂平台；尚不能据此判断其对更多机器人形态、长时序任务、移动操作或显著域偏移的泛化能力。</li>
-<li>区域先验需要 SAM 2.1 关键帧标注、MatAnyone 时序传播、身份检查和离线缓存。虽然推理无额外开销，但训练数据准备成本、掩码错误率及人工检查工作量在所给正文片段中未量化。</li>
-<li>同步双臂操作采用参与实体区域的并集；如果交换两条机械臂与两个对象的配对，并集本身不会变化，具体配对只能由 ECR 语言条件表达。因此，空间监督尚未显式编码“哪只手对应哪个目标”的关系结构。</li>
-<li>论文报告了成功率和组件消融，但当前材料没有给出跨随机种子方差、置信区间、统计显著性或完整失败类型分布，尤其无法判断提升在目标、机械臂和运动执行错误之间如何分解。</li>
-<li>可继续开展反事实闭环评测：保持场景与初始状态不变，仅替换执行臂、目标实例或二者配对，逐 action chunk 记录目标切换、错误臂启动和中途意图漂移，而不只统计最终成功。</li>
-<li>可将区域并集改为带身份的“左臂末端—其目标、右臂末端—其目标”双通道或关系图监督，并与原 ICSA 比较，以检验显式配对结构能否进一步改善同步双臂任务。</li>
+<li>ECR 依赖示教中已知的执行臂与目标身份，并通过类别、颜色或空间关系构造可区分描述；面对属性相同、严重遮挡或语言无法唯一指代的实例，其有效性尚未由所给实验覆盖。</li>
+<li>ICSA 的区域监督来自 SAM 2.1、MatAnyone 和人工稀疏检查形成的离线流程。该流程不增加部署成本，但增加了数据准备和质量控制开销，区域传播错误也可能成为后训练噪声。</li>
+<li>对双臂同时操作，区域并集只能指出参与实体；若交换两只手臂与两个物体的配对，并集可能完全不变，具体关系仍由 ECR 语言承担。因此实验尚不能证明空间监督本身学会了关系绑定。</li>
+<li>论文展示了干扰物和 ECR/ICSA 消融，但所给原文没有报告置零、反向或交换条件测试，也没有系统留出未见“物体×目标×场景”组合；现有证据更直接支持执行意图锚定，而非强组合泛化。</li>
+<li>可继续做的实验包括：固定同一初始场景并交换手臂或目标描述；加入语言—区域冲突条件；按动作块统计目标注意力和执行对象是否漂移；同时报告错误手臂、错误对象、错误放置位置和恢复失败，而不只报告最终成功率。</li>
 </ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
 <li><strong>仿真平台</strong>：RoboTwin 2.0。</li>
-<li><strong>仿真任务</strong>：coaster placement、dual-arm holding、left-relation placement、right-relation placement，覆盖单物体操作、同步双臂执行及相对参考物放置。</li>
-<li><strong>数据划分</strong>：每项任务 50 条示范，共 200 个完整 episode；其中 160 个用于训练、40 个用于验证。</li>
-<li><strong>基础模型</strong>：所有相关配置从 \(\pi_{0.5}^{\mathrm{base}}\) 开始后训练；另在 OpenVLA-OFT 上验证方法迁移性。</li>
-<li><strong>真机平台</strong>：Tianji M6；评测类别包括机械臂指定、多候选目标选择和机械臂—目标联合分配。</li>
-<li><strong>观测与控制</strong>：输入包含头部相机、左右腕部相机、机器人状态和语言指令；图像分辨率为 \(224\times224\)，动作预测 horizon 为 64。</li>
-<li><strong>闭环协议</strong>：策略预测长度为 \(H\) 的 action chunk，执行不超过 \(H\) 步后重新观测并规划；所给片段未披露实际每轮执行步数 \(h_{\mathrm{exec}}\)。</li>
-<li><strong>区域标签与预测</strong>：SAM 2.1 用于关键帧实例区域，MatAnyone 用于软区域传播；语言条件区域预测器读取五帧图像片段和 ECR 指令，训练完成后冻结并离线缓存预测。</li>
-<li><strong>视觉 token 网格</strong>：区域先验池化为每个视角 \(16\times16\) 的权重；三个视角合计 768 个图像网格位置。</li>
-<li><strong>损失与优化</strong>：\(\pi_{0.5}\) 使用 flow-matching 动作目标；流时间由 \(\beta\sim\mathrm{Beta}(1.5,1)\) 构造为 \(\eta=0.999\beta+0.001\)。辅助损失权重 \(\lambda=0.1\)，数值稳定项 \(\epsilon=\epsilon_g=10^{-8}\)，有效区域质量阈值为 0.01。</li>
-<li><strong>数据增强</strong>：RGB 与掩码共享几何增强，颜色增强仅用于 RGB；填充像素的区域权重设为零。</li>
-<li><strong>部署</strong>：区域预测器、缓存掩码和注意力对齐目标均为训练专用；部署仍使用三路完整 RGB、机器人状态、语言指令和基础策略原有动作接口。</li>
-<li>所给原文在 “global batch” 处截断，因此全局 batch size、优化器、学习率、训练步数、评测 episode 数及硬件配置无法从当前材料核对。</li>
+<li><strong>仿真任务</strong>：coaster placement、dual-arm holding、left-relation placement、right-relation placement，覆盖单物体操作、双臂同时执行及相对参考物放置。</li>
+<li><strong>数据规模</strong>：每项任务 50 条完整示教，共 200 个 episode；其中 160 个用于训练、40 个用于验证。</li>
+<li><strong>基础策略</strong>：所有配置从 \(\pi_{0.5}^{\mathrm{base}}\) 开始后训练；另在 OpenVLA-OFT 上验证方法迁移性。提供的节选未说明策略内部哪些子模块被冻结。</li>
+<li><strong>输入</strong>：头部相机、左腕相机、右腕相机、机器人状态和语言指令；图像分辨率为 <strong>224×224</strong>。</li>
+<li><strong>动作协议</strong>：动作预测 horizon 为 <strong>64 步</strong>；策略执行不超过预测 horizon 的一部分后重新观测并规划，但节选未给出确切的 \(h_{\mathrm{exec}}\)。</li>
+<li><strong>区域生成</strong>：SAM 2.1 标注关键帧，MatAnyone 传播软区域；区域预测器读取五帧图像片段和 ECR 指令，训练后冻结并离线缓存预测。</li>
+<li><strong>注意力区域网格</strong>：每个视角下采样为 <strong>16×16</strong>，三个视角共 <strong>768</strong> 个区域位置；单臂任务监督头部和活动腕部视角，双臂同时任务监督全部三个视角。</li>
+<li><strong>损失设置</strong>：辅助梯度权重 \(\lambda=0.1\)，数值稳定项 \(\epsilon_g=10^{-8}\)；区域质量有效阈值为选中掩码质量大于 <strong>0.01</strong>。</li>
+<li><strong>flow matching</strong>：\(\eta=0.999\beta+0.001\)，其中 \(\beta\sim\mathrm{Beta}(1.5,1)\)。</li>
+<li><strong>真机平台</strong>：Tianji M6，评测手臂指定、多候选目标选择和手臂—目标联合分配。</li>
+<li>所给正文在“global batch”处截断，未披露后续批大小、优化器、学习率、训练步数、评测次数及随机种子，因而无法从当前材料完整复现实验。</li>
 </ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
-<li>这篇论文关注的不是 VLA 能否产生可执行动作，而是语言指定的机械臂和目标是否真正控制执行；这一问题在双臂、多候选物体和分块闭环控制中尤其容易被总体任务成功率掩盖。</li>
-<li>方法把显式指令、区域监督和监督视角都绑定到同一机械臂—目标分配，并通过 ECR-only、ICSA-only、视角消融及跨 OpenVLA-OFT 迁移来区分各组件作用，适合作为 π 系列任务后训练与指令遵循评测的参考。</li>
+<li>推荐这篇论文的核心原因不是它提出了新的动作生成骨干，而是它把“策略有没有能力完成动作”与“这项能力是否被当前条件正确调用”明确分开，并用匹配语言条件的空间注意力监督处理后一个问题。</li>
+<li>ECR-only 与完整 Sight 在相同显式语言下仍相差 <strong>11.50 个百分点</strong>，为“把条件喂给策略不等于策略真正使用条件”提供了直接实验依据；同时，部署期不需要区域预测器，适合叠加到既有 VLA 执行器上。</li>
 </ul>
-<h3 class="sub">与π系列的关系</h3>
+<h3 class="sub">与本项目关系</h3>
 <ul>
-<li>Sight <strong>不是新的 π 系列基础模型</strong>，而是直接集成到 \(\pi_{0.5}\) flow-matching 后训练阶段的执行意图对齐框架。</li>
-<li>它改动的是训练条件和辅助监督：加入 ECR 显式语言条件、离线目标与末端区域先验、按活动臂选择的多视角注意力监督，以及处理梯度冲突的单侧投影。</li>
-<li>它没有改变 \(\pi_{0.5}\) 的三路 RGB、机器人状态和语言输入接口，也没有在部署阶段加入区域预测器或新的规划模块。</li>
-<li>论文还在 OpenVLA-OFT 上得到 <strong>10.25 个百分点</strong>的平均成功率增益，说明该设计不完全依赖 \(\pi_{0.5}\) 骨干；但所给原文没有报告对 <strong>π0、π0-FAST 或 OpenPI</strong> 的直接实验，因此不能声称已经验证这些变体。</li>
-<li>与 π 系列通常强调基础模型能力或动作生成方式不同，Sight 处理的是后训练中的“条件是否真正控制动作选择”：即策略虽然会抓取和放置，是否会按照当前指令选择正确的手与对象。</li>
+<li>Sight 与 Austin 的 G/A-F 接口关注同一个控制缺口：Austin 用几何条件表达“接近哪里、物体应如何运动”，Sight 则用“任务—执行臂—目标实例”语言绑定及目标/末端区域监督，确保 π0.5 持续关注正确的执行实体。二者可以互补，但 Sight 的区域先验主要回答“哪个物体、哪只手”，没有显式表示 A/F 中的期望物体运动方向、接触几何或目标状态变化。</li>
+<li>Sight 的同语言 ECR-only 对照、干扰物实验和视角消融比单纯比较自然语言基线更能检验条件使用情况；不过它没有报告 G 项目所强调的置零、反向、交换测试，也未证明策略在未见“物体×目标”组合上系统泛化。</li>
+<li>该方法直接建立在 π0.5 后训练上，也迁移到了 OpenVLA-OFT，因此与 Austin 当前使用 OpenPI π0/π0.5 作为执行器的路线高度相关。现有结果主要覆盖选臂、选对象与关系放置成功率，尚未细分“已抓住但送错目标”、目标持续跟随和失败恢复。</li>
 </ul>
-<h3 class="sub">对Austin研究的启发</h3>
+<h3 class="sub">启发</h3>
 <ul>
-<li>在 OpenPI 执行器中增加结构化执行意图接口，将自然语言同步解析为 <code>task / active_arm / target_instance / reference_or_destination</code>，并保证数据标注、策略条件和监控日志使用同一组标识。</li>
-<li>建立反事实闭环测试集：固定 RGB 场景和机器人初始状态，仅替换“左/右臂”“红/蓝目标”或双臂配对，检查动作首段、后续 chunk 和最终执行是否随指令一致改变。</li>
-<li>为每个 action chunk 记录活动臂、末端到候选目标的距离、注意力或视觉 token 质量，以及目标选择是否发生切换；将“错误臂”“错误目标”“中途意图漂移”和“运动失败”拆成独立指标。</li>
-<li>若已有引导场 \(G\)，可把目标区域与活动末端区域作为空间条件，比较仅在策略输入中提供 \(G\)、用 \(G\) 监督注意力，以及二者联合三种方案；同时保留完整 RGB，避免裁剪导致参考物和避障上下文丢失。</li>
-<li>对同步双臂任务，不应只使用所有参与区域的并集；可增加带身份的配对通道或交叉注意力约束，显式监督“左臂—目标 A、右臂—目标 B”，并通过交换配对但保持实体集合不变的测试验证关系遵循。</li>
-<li>复现时应单独核算离线区域生成与身份检查成本，并注入掩码漏检、错配和时序漂移，评估 Sight 对不完美区域先验的鲁棒性。</li>
+<li>在 G/A-F 条件之外增加一层与 Sight 类似的语义—空间锚定：语言模块输出目标实例和执行臂，视觉模块离线产生目标、活动末端以及目标区域先验；训练时监督 π0/π0.5 的视觉注意力，推理时仍只输入 RGB、状态、语言与 G/A-F。</li>
+<li>建立 <strong>ECR-only / G-only / ECR+G / ECR+G+空间锚定</strong> 四组匹配对照，分别测量显式语义、期望运动几何以及注意力锚定的独立贡献，避免把语言模板改善误认为几何条件遵循。</li>
+<li>在完全相同的初始场景中做反事实评测：交换左右执行臂、交换两个目标实例、反转 F、将 G 置零，并故意让语言目标与区域先验冲突；逐动作块记录末端接近对象、注意力中心和物体实际位移，检查条件是否持续控制闭环执行。</li>
+<li>数据设计上对“物体×目标×场景×执行臂”做交叉覆盖，并留出未见组合。训练集应包含同一场景对应多个目标和方向，否则 Sight 式锚定仍可能依赖熟悉的场景—动作关联。</li>
+<li>将失败指标细分为错误手臂、错误对象、抓取后送错目标、执行中目标漂移、接触技能缺失和恢复失败。这样可区分 Sight 能解决的实体分配问题，与 G/A-F 仍需解决的期望变化、接触技能及放置控制问题。</li>
 </ul>
 <h3 class="sub">一句话总结</h3>
-<p>Sight 由哈尔滨工业大学、北京理工大学、北京大学、清华大学等多机构作者提出，通过 ECR 与 ICSA 将机械臂—目标执行意图锚定到语言和多视角区域监督，在保持 \(\pi_{0.5}\) 原部署接口的同时使 RoboTwin 2.0 平均成功率提高 13.75 个百分点，并将 Tianji M6 三类真机任务的四舍五入平均成功率由 47% 提升至 83%。</p></div></details>
+<p>由哈尔滨工业大学、北京理工大学、北京大学等机构作者提出的 Sight，以 ECR 显式绑定任务—手臂—目标并用 ICSA 对齐目标和末端区域注意力，在保持 π0.5 原部署接口的同时将四项 RoboTwin 2.0 平均成功率提高 13.75 个百分点，并将 Tianji M6 三类真机任务的四舍五入平均成功率由 47% 提升至 83%。</p></div></details>
 <section id="paper-qa" class="qa-section" data-arxiv="2611.39515" data-title="Sight">
   <div class="qa-head">
     <h2 class="qa-title">🤖 AI 论文问答</h2>
