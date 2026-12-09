@@ -518,15 +518,16 @@ details.fold .fold-body {
 <div class="wrap">
 <article class="card">
 <header class="header">
-<div class="meta"><span class="badge topic">交互表示与组合泛化</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.13510" rel="noopener noreferrer" target="_blank">arXiv 2612.13510</a></span><span class="badge">深读</span></div>
+<div class="meta"><span class="badge topic">π 系列</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.13510" rel="noopener noreferrer" target="_blank">arXiv 2612.13510</a></span><span class="badge">深读</span></div>
 <h1>深读｜Contact-Informed Visuomotor Interface</h1>
 <div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2612.13510" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
 </header>
 <section class="section"><h2>问题</h2><ul>
-<li>接触丰富操作中，接触前与接触后的 RGB 图像可能几乎相同，但外部关节力矩和交互负载已发生突变；仅凭视觉，策略难以判断何时建立接触、是否保持接触以及负载是否合适。</li>
-<li>现有力觉/触觉方法要么把物理信号融合进特定策略的 token、适配器或解码分支，每换一种策略都要重新设计；要么按人工规则把传感器读数画到图像上，难以处理没有明确图像位置对应关系的整臂外部关节力矩。</li>
-<li>CIVI 面向仿真和真机闭环操作：它持续使用由机械臂本体感知估计的 wrench/外部关节力矩，但不要求专用腕部力/力矩传感器。渲染器按任务训练后冻结，下游策略仍需在 CIVI 图像上训练或微调，并非直接冻结原策略权重后即插即用。</li>
-<li>作者的目标是把接触状态和负载编码成不同视觉策略均可消费的 RGB 接口，在不修改下游策略架构和动作学习目标的前提下，提高接触操作成功率并减少策略专属的力觉融合设计。</li>
+<li>接触丰富操作中，接触前与接触后的 RGB 画面可能几乎相同，但实际受力状态和所需动作已经显著变化；仅依赖视觉的策略容易在按压、擦拭、削皮或拨动开关时误判接触阶段与载荷。</li>
+<li>现有力觉融合通常把力/力矩接入策略内部的 token、适配器或独立分支，表示与具体架构绑定；更换 Diffusion Policy 或 VLA 后往往需要重新设计融合模块。</li>
+<li>另一类方法把触觉读数以箭头等规则叠加到图像，但依赖传感器位置和人工投影规则；整条机械臂的外部关节力矩并没有天然对应的图像位置。</li>
+<li>本文同时覆盖 LIBERO-FT、ForceBench 仿真任务和 xArm 真机任务。CIVI 渲染器按任务训练，蒸馏完成后冻结；下游策略仍按各自原始目标训练或微调，推理时则持续使用在线力/力矩历史生成接触增强图像。</li>
+<li>作者的目标是把接触反馈学习成可复用的 RGB 接口，使不同视觉运动策略无需增加专用力觉分支，也能利用接触状态与交互载荷。</li>
 </ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
   <div class="arch-figure-bar">
     <span class="arch-badge">📐 论文原版模型结构图（Figure 4）</span>
@@ -544,59 +545,61 @@ details.fold .fold-body {
   <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 4 Caption）</summary><div class="arch-cap-text">Overview of Method. (a) Causal filtering constructs a signed wrench history and a binary contact switch. (b) An action-supervised teacher fuses this history into frozen DINOv3 visual tokens through gated residual cross-attention and conditions a diffusion transformer. (c) With images and contact switches held fixed, a student renderer reproduces the teacher&#x27;s feature response to replacing the wrench history. The rendered images are re-encoded by the frozen visual pathway, with supervision in the full context space and an auxiliary absolute-context loss. (d) At deployment, the frozen renderer converts camera images and online wrench measurements into contact-informed RGB observations for downstream visuomotor policies.</div></details>
 </div>
 <ul>
-<li>整体流程为：在线估计并因果滤波 wrench → 构造最近 20 步历史和接触开关 → 教师策略学习视觉—wrench 融合 → 学生渲染器把教师的特征响应蒸馏为 RGB 残差 → 冻结渲染器，为下游策略生成 contact-informed 图像。</li>
-<li>教师以冻结的 DINOv3 提取视觉 token，用 LSTM 编码 wrench 历史，再通过两层残差交叉注意力将视觉 token 作为 query、wrench 特征作为 key/value；融合后的上下文条件化一个 diffusion transformer，并通过示教动作的标准扩散噪声预测损失训练。</li>
-<li>接触开关 \(b_t\) 控制信息注入：自由运动时完全绕过融合和渲染，输出严格等于原图；检测到接触后，才根据 wrench 历史生成图像残差，避免无接触帧也被物理信号扰动。</li>
-<li>蒸馏时固定图像和接触开关，把当前 wrench 历史与另一 episode 中、接触开关模式相同的历史配对；学生必须复现教师在替换 wrench 后产生的有符号特征差，从而排除仅依赖图像就完成蒸馏的退化解。</li>
-<li>学生图像经过教师冻结的视觉通路重新编码，训练目标由完整 256 维上下文中的响应差对齐和绝对上下文锚定组成；后者权重为 0.1。论文第 3.2 节明确说明当前版本不使用额外空间 mask、像素保持损失或低秩投影，而摘要和贡献描述中的“空间 mask”更接近早期/概括性表述，二者存在版本表述差异。</li>
-<li>与策略内力觉融合基线相比，CIVI 没有修改 Diffusion Policy 或 \(\pi_0\) 的内部结构和原始动作目标；但它也不是跨任务统一渲染器，而是每个任务训练一个 CIVI，再在该任务内冻结并复用于不同策略。</li>
+<li>整体流程为：在线估计并因果滤波末端 wrench 历史 → 接触检测器产生二值开关 → 教师策略学习视觉—力觉融合 → 学生渲染器将教师的特征响应蒸馏成 RGB 残差 → 冻结渲染器，把接触增强图像交给下游策略。</li>
+<li>教师端以冻结的 DINOv3 提取视觉 token，以 LSTM 编码末端六维 wrench 历史，再通过两层残差交叉注意力融合；视觉 token 作为 query，wrench 时序特征作为 key/value，融合后的上下文用于扩散式动作预测。</li>
+<li>教师采用动作监督而非人工定义的力觉可视化目标：视觉投影、wrench 编码器、融合模块和扩散 Transformer 联合优化，DINOv3 骨干保持冻结；教师训练完成后整体冻结。</li>
+<li>蒸馏时，将同一图像和同一接触开关分别配对真实 wrench 历史与来自另一 episode、接触开关模式相同的替代历史。学生需要复现教师在替换 wrench 后产生的有符号特征差，从而避免退化为与力觉无关的纯图像渲染器。</li>
+<li>学生输出 RGB 残差，并通过教师冻结的视觉编码路径重新编码。训练目标由完整 256 维上下文中的响应对齐损失，以及权重为 0.1 的绝对上下文锚定损失组成；当前第 3.2 节明确说明不使用额外空间 mask、像素保持损失或低秩投影。</li>
+<li>接触门控保证自由空间阶段严格输出原图；接触阶段才将缩放后的残差加到图像并裁剪到合法 RGB 范围。下游策略不接收显式 wrench token，也不改变原有网络结构和动作学习目标，但必须使用 CIVI 图像进行训练或微调。</li>
 </ul></section><section class="section"><h2>实验与结果</h2><ul>
-<li>在 ForceBench 的 Weight Sort 上，RGB \(\pi_0\) 成功率为 44.5%，CIVI-\(\pi_0\) 为 79.0%，绝对提升 34.5 个百分点。</li>
-<li>三个真机任务的平均成功率中，CIVI 使 \(\pi_0\) 提升 20.0 个百分点，使 Diffusion Policy 提升 18.3 个百分点，说明同一种图像接口可以被两类不同策略架构利用。</li>
-<li>论文还在 LIBERO-FT 的 K4、K10 上比较原始 RGB 与 CIVI 图像，并覆盖 DINOv3 和 ImageNet 预训练 ViT-B/16 视觉特征；但给定原文截断在实验设置中，未提供这些实验的具体成功率，不能据此补写数值或胜负结论。</li>
-<li>真机示例图展示了原始 RGB 策略的失败 rollout 与 CIVI 的成功 rollout，覆盖擦白板、削黄瓜和拨动开关；不过所给正文未披露各任务的逐项成功率、试验次数、方差或置信区间。</li>
-<li>这些数字不能解释为“同一模型零样本接入任意策略”：Weight Sort 的两种 \(\pi_0\) 条件分别使用不同训练步数的 LoRA checkpoint，下游策略也会在原始 RGB 或 CIVI 图像上分别训练或微调。</li>
+<li>在 ForceBench 的 Weight Sort 任务上，CIVI 将 π0 成功率从 44.5% 提高到 79.0%，绝对提升 34.5 个百分点。</li>
+<li>在三个真机任务上的平均结果中，CIVI 使 π0 成功率提高 20.0 个百分点，使 Diffusion Policy 提高 18.3 个百分点；给定原文片段未披露三个任务各自的成功率和试验次数。</li>
+<li>实验覆盖 Diffusion Policy 与 π0 两类下游策略，并考察冻结 DINOv3 和 ImageNet 预训练 ViT-B/16 等视觉特征，支持“同一任务内的冻结渲染器可跨策略复用”这一主张。</li>
+<li>论文还设置了直接输入 wrench 的 DP-Force 和接触感知教师作为对照，但所给正文在实验设置中途截断，未提供这些基线的完整数值，因此无法核对其相对排名或增益。</li>
+<li>真实 rollout 的定性示例对比了普通 RGB 失败与 CIVI 成功轨迹，但原文片段只给出图注，没有足够信息统计恢复次数、失败类型分布或显著性。</li>
 </ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
-<li>CIVI 在策略架构之间复用，但当前证据只支持“同一任务内复用”：每个任务都要单独训练渲染器，尚未证明 wrench-to-image 表示可以跨任务、物体、相机布局或机器人形态直接迁移。</li>
-<li>论文在不同实验中使用了不同实现版本：LIBERO 和真机采用较早的 CIVI 实现，Weight Sort 使用第 3.2 节描述的当前渲染器。因此跨基准汇总结果不能完全视为对同一算法实现的统一验证。</li>
-<li>给定原文没有报告接触检测阈值、时间持续参数以及真机逐任务评测次数，也没有给出误触发、漏检或 NEXT 力矩估计误差对最终成功率的敏感性；这些都是复现和安全部署的重要缺口。</li>
-<li>配对 wrench 响应损失证明渲染结果在特征空间依赖 wrench，但还不足以证明下游策略在闭环中按正确语义使用该条件。可增加真实历史置零、时间打乱、符号反转、跨 episode 交换和错误接触开关等干预，并同时报告动作变化、接触负载和任务成功率。</li>
-<li>可进一步训练跨任务共享渲染器，并按“物体 × 接触模式 × 目标负载 × 场景”构造交叉覆盖与留出组合；在未见组合、接触丢失、负载过大和中途滑脱条件下评测恢复能力，而不只比较最终平均成功率。</li>
+<li>CIVI 并非“训练一次、跨所有任务通用”：论文明确为每个任务训练一个渲染器，当前证据只支持任务内跨下游策略复用，尚未证明跨任务、跨场景或跨机器人零样本迁移。</li>
+<li>接口没有消除力觉依赖。推理时仍需在线 wrench 测量或估计，以及可靠的接触检测；NEXT 估计误差、阈值延迟、机械臂动力学变化和异常碰撞都可能污染渲染图像。</li>
+<li>下游策略不能直接拿现有 RGB 检查点即插即用：论文要求在 CIVI 渲染图像上重新训练或微调。Weight Sort 中 RGB π0 与 CIVI-π0 还分别采用 27,500 步和 20,000 步 LoRA 检查点，训练步数不一致使纯接口贡献需要更严格的等预算对照。</li>
+<li>LIBERO 使用“早期受约束渲染器”，Weight Sort 使用第 3.2 节描述的当前版本，真机实验又采用早期 CIVI 实现；不同任务并未统一使用完全相同的方法版本，跨表比较时应谨慎。</li>
+<li>可继续做的实验包括：固定 π0/OpenPI 的数据、LoRA 秩、更新步数与 checkpoint 选择，只替换 RGB/CIVI 输入；系统扫描接触检测误报、漏报和时延；加入 wrench 噪声与估计漂移；以及训练多任务共享渲染器，检验是否能迁移到未见任务和不同机械臂。</li>
+<li>还应增加安全监控：记录残差幅值、裁剪像素比例、接触门控持续时间，以及原图与渲染图在策略特征空间中的偏移；当估计异常或残差越界时回退到原始 RGB 或安全控制器。</li>
 </ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
-<li>仿真基准包括 LIBERO-FT 的 K4、K10，以及 ForceBench 的 Weight Sort。</li>
-<li>K4 要求关闭底层抽屉并打开顶层抽屉；K10 要求关闭抽屉并放置黑色碗；Weight Sort 要求按物体重量分类。</li>
-<li>每个 LIBERO-FT 配置使用 50 个初始状态和 3 个策略采样种子，共 150 次 rollout；LIBERO Diffusion Policy 实验使用 45 条训练示教和 5 条验证示教。</li>
-<li>Weight Sort 使用场景 0–199 的示教，其中 180 条用于训练、20 条用于验证；在编号 300–499 的 200 个场景上评测，策略种子为 42。</li>
-<li>Weight Sort 的 RGB \(\pi_0\) 基线使用训练 27,500 步的 LoRA checkpoint，CIVI-\(\pi_0\) 使用训练 20,000 步的 LoRA checkpoint。</li>
-<li>真机任务为 Wipe Board、Peel Cucumber 和 Open Switch，平台为 xArm；每个任务有 45 条示教，擦白板和削黄瓜覆盖 3 种工作高度。</li>
-<li>真机成功标准分别为：目标标记被完全擦除、黄瓜皮去除长度超过 8 cm、断路器被完全拨动。</li>
-<li>真机实验通过 NEXT 从机械臂本体感知估计外部关节力矩，不使用专用力/力矩传感器；给定正文未披露 xArm 的具体型号。</li>
-<li>教师视觉骨干为冻结的 DINOv3；可训练部分包括视觉投影、wrench 编码器、两层交叉注意力融合模块和 diffusion transformer。教师训练完成后整体冻结。</li>
-<li>wrench 表示为六维末端力—力矩向量，历史长度 \(K=20\)；教师实现使用两个相机视角和两个观测时间步。</li>
-<li>学生采用线性 RGB 残差，渲染比例 \(\gamma=0.08\)，并裁剪到合法 RGB 范围；蒸馏损失为响应对齐损失加 \(0.1\) 倍绝对上下文损失，使用留出集上的响应误差选择渲染器。</li>
-<li>下游比较包括使用 DINOv3 或 ImageNet 预训练 ViT-B/16 特征的 Diffusion Policy、\(\pi_0\)、显式接收 wrench 的 DP-Force，以及接触感知教师。</li>
-<li>LIBERO 使用较早的受约束渲染器，Weight Sort 使用第 3.2 节的当前渲染器，真机实验也采用较早实现。</li>
+<li>仿真任务：LIBERO-FT 的 K4、K10，以及 ForceBench 的 Weight Sort。</li>
+<li>K4：关闭底部抽屉并打开顶部抽屉；K10：关闭抽屉并放置黑色碗；Weight Sort：按重量分类物体。</li>
+<li>LIBERO-FT：每个配置使用 50 个初始状态和 3 个策略采样种子，共 150 次 rollout；其中 Diffusion Policy 实验使用 45 条训练示范和 5 条验证示范。</li>
+<li>Weight Sort：场景 0–199 用作示范数据，其中 180 个训练 episode、20 个验证 episode；在编号 300–499 的 200 个场景上评测，策略随机种子为 42。</li>
+<li>真机平台：xArm；任务为 Wipe Board、Peel Cucumber 和 Open Switch，每项任务各有 45 条示范。</li>
+<li>真机成功标准：完全擦除目标标记；削去超过 8 cm 的黄瓜皮；或将断路器完全拨到目标状态。擦板和削黄瓜任务覆盖 3 种工作高度。</li>
+<li>真机接触信号：使用 NEXT 从机械臂本体感知估计外部关节力矩，无需专用腕部力/力矩传感器；给定片段未披露 NEXT 检查点及估计频率。</li>
+<li>力觉输入：末端六维 wrench，历史长度 K=20；经过因果滤波、归一化和带时间持续性的接触检测。</li>
+<li>视觉与教师模型：冻结 DINOv3 骨干；可训练视觉投影、位置与相机嵌入、LSTM、两层交叉注意力及扩散 Transformer。教师使用 2 个相机视角和 2 个观测时间步。</li>
+<li>学生渲染：每个 patch 解码为 16×16 RGB 残差；残差缩放系数 γ=0.08；蒸馏损失为 <code>L_resp + 0.1 L_abs</code>，通过验证集响应误差选择渲染器。</li>
+<li>下游策略：Diffusion Policy、π0，以及作为对照的 DP-Force 和接触感知教师；DP 使用冻结 DINOv3 或 ImageNet 预训练 ViT-B/16 特征。</li>
+<li>Weight Sort 检查点：RGB π0 使用训练 27,500 步的 LoRA checkpoint，CIVI-π0 使用训练 20,000 步的 LoRA checkpoint。</li>
+<li>方法版本：LIBERO 结果采用较早的受约束渲染器；Weight Sort 使用第 3.2 节版本；真机实验采用较早的 CIVI 实现。所给论文原文在真机设置段落中途截断，其余训练超参数、真机评测次数和逐任务结果未披露。</li>
 </ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
-<li>这篇论文的价值不只在于“给视觉策略增加力觉”，而在于把力觉转换成已有视觉策略可直接消费的接口，并用 \(\pi_0\) 与 Diffusion Policy 验证任务内跨策略复用。</li>
-<li>它也提供了一个值得警惕的接口设计案例：架构兼容不等于语义通用。CIVI 仍然按任务训练，而且下游策略需要在渲染后的图像上重新学习或微调。</li>
+<li>推荐这篇的核心原因不是它提出了新的 π 模型，而是它探索了一条与 VLA 主干解耦的接触反馈接口：把 wrench 编码到 RGB，让已有视觉通路承担多模态接入。</li>
+<li>Weight Sort 上 π0 从 44.5% 提升到 79.0%，说明接触丰富任务中的瓶颈不一定只靠扩大 VLA 或增加语言先验解决；输入接口能否表达视觉不可辨识的物理状态同样关键。</li>
 </ul>
-<h3 class="sub">与本项目关系</h3>
+<h3 class="sub">与π系列的关系</h3>
 <ul>
-<li>CIVI 与 Austin 的 G/A-F 路线都试图通过已有视觉通道提供可复用条件，而不是为每种执行策略增加专属模块；其冻结渲染器能被 \(\pi_0\) 和 Diffusion Policy 使用，支持“把额外条件变成视觉策略可消费表示”这一技术方向。</li>
-<li>两者表达的语义不同：G/A-F 描述“应接近哪里、物体应如何运动”的期望交互意图，CIVI 描述“当前是否接触、承受何种负载”的反馈状态。CIVI 不能替代 G/A-F，也没有展示物体 × 目标的组合泛化，更适合作为 G/A-F 与 OpenPI 执行器之间的接触反馈补充。</li>
-<li>论文通过替换 wrench 历史并对齐教师特征响应，约束渲染器依赖 wrench；但尚未像 Austin 项目所强调的那样，以置零、反向、交换条件等闭环干预证明下游策略持续遵循该接口，也未专门分析抓取后放错目标、目标持续跟随或失败恢复。</li>
+<li>本文不是 π0、π0-FAST 或 π0.5 的后续模型，也没有修改 π 系列的动作生成机制；π0 在实验中只是接收 CIVI 渲染图像的下游策略。</li>
+<li>CIVI 改变的是 π0 的视觉观测分布：按任务训练并冻结一个 wrench-to-RGB 渲染器，再在这些图像上对 π0 进行 LoRA 微调。论文没有把 wrench token、交叉注意力或力觉分支直接加入 π0。</li>
+<li>所给原文未报告 π0-FAST、π0.5 或 OpenPI 实验，也没有证明 CIVI 能直接兼容这些实现；“任何视觉运动策略均可使用”应理解为接口层面的架构兼容主张，而不是已经对所有 π 变体完成验证。</li>
+<li>与常见的 VLA 内部力觉适配器相比，CIVI 的优势是保持策略架构和原始动作目标不变，并允许同一任务的渲染器在 π0 与 Diffusion Policy 间复用；代价是每个任务仍需单独蒸馏，且各下游策略仍需在渲染图像上训练或微调。</li>
 </ul>
-<h3 class="sub">启发</h3>
+<h3 class="sub">对Austin研究的启发</h3>
 <ul>
-<li>在 OpenPI 的 \(\pi_0/\pi_{0.5}\) 执行器中采用双接口：G/A-F 通过图像表达期望的交互区域和物体变化，CIVI 类通道表达当前接触与负载；分别消融两个接口，区分“意图错误”和“接触执行错误”。</li>
-<li>设计闭环因果测试矩阵：保持图像和语言不变，依次将 wrench 历史置零、反号、时间倒序、跨 episode 交换或延迟；同时对 G 做置零、反向和目标交换，观察动作、接触力、目标跟随及最终成功率是否按语义变化。</li>
-<li>构造“同一初始场景、不同目标”和“同一目标、不同接触负载”的成对数据，并留出物体 × 目标 × 接触模式组合；这可以检验图像接口传递的是可组合条件，还是仅形成新的任务 ID。</li>
-<li>对放置任务增加阶段化指标：接近正确物体、建立稳定接触、搬运期间持续跟随目标、到达正确目标、释放成功以及滑脱后的恢复。这样可以判断 CIVI 类反馈究竟改善了接触保持，还是连带改善了目标条件遵循。</li>
-<li>先在固定 G/A-F 条件下比较原始 RGB、CIVI、显式 wrench token 三种接入方式；若 CIVI 只在训练内组合有效，而显式 token 在留出组合上更稳，就不能仅凭架构兼容性认定图像空间是更通用的接口。</li>
+<li>可在 OpenPI 执行器前增加独立的观测适配层：输入多相机 RGB、长度为 20 的 wrench 队列和接触开关，输出与原接口尺寸、数据类型完全一致的 RGB；这样无需先修改 π 模型内部 token 结构。</li>
+<li>做严格的等预算四组实验：原始 RGB、人工力觉 overlay、CIVI 图像、π 内部 wrench adapter；统一示范数据、LoRA 配置、训练步数、checkpoint 选择和 rollout 种子，区分“图像接口收益”与训练预算差异。</li>
+<li>对引导场或条件遵循进行分阶段评测：自由空间阶段检查 CIVI 是否逐像素保持原图，接触阶段分别评估首次接触、稳定施力、滑动和脱离接触，避免只用整段 episode 成功率掩盖门控错误。</li>
+<li>在执行器中加入在线监控项：wrench 估计置信度、接触开关抖动、残差范数、RGB 裁剪比例及策略动作突变；超过阈值时关闭渲染并回退原图，以降低错误接触信号对 VLA 的放大。</li>
+<li>优先验证共享性边界：同一任务跨 π0/OpenPI checkpoint、同类任务跨物体、同一渲染器跨机械臂，以及多任务联合渲染器。若只有任务内复用成立，应把 CIVI定位为任务级传感接口，而非通用视觉—力觉基础模型。</li>
 </ul>
 <h3 class="sub">一句话总结</h3>
 <ul>
-<li>西北工业大学与中国地质大学（武汉）的作者提出按任务训练并冻结的 CIVI，将 20 步 wrench 历史蒸馏为接触门控 RGB 残差，在 Weight Sort 上把 \(\pi_0\) 成功率从 44.5% 提升到 79.0%，并在三个真机任务上使 \(\pi_0\) 和 Diffusion Policy 的平均成功率分别提高 20.0 和 18.3 个百分点。</li>
+<li>西北工业大学与中国地质大学（武汉）的作者提出 CIVI，以教师—学生蒸馏把在线 wrench 历史编码为接触门控的 RGB 残差，在 Weight Sort 上将 π0 成功率由 44.5% 提至 79.0%，但尚未验证 π0-FAST、π0.5 或 OpenPI。</li>
 </ul></div></details>
 <section id="paper-qa" class="qa-section" data-arxiv="2612.13510" data-title="Contact-Informed Visuomotor Interface">
   <div class="qa-head">
