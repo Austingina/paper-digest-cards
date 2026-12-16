@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>深读｜EnvDex</title>
+<title>深读｜2612.23722</title>
 <style>
 :root {
   --bg: #ffffff;
@@ -519,7 +519,7 @@ details.fold .fold-body {
 <article class="card">
 <header class="header">
 <div class="meta"><span class="badge topic">交互表示与组合泛化</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.23722" rel="noopener noreferrer" target="_blank">arXiv 2612.23722</a></span><span class="badge">深读</span></div>
-<h1>深读｜EnvDex</h1>
+<h1>深读｜2612.23722</h1>
 <div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2612.23722" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
 </header>
 <section class="section"><h2>问题</h2><ul>
@@ -528,7 +528,23 @@ details.fold .fold-body {
 <li>仅从自然初始状态训练会导致后段交互探索不足；人工生成的中间重置状态又可能偏离策略实际到达的状态，而且逐段成功并不保证无重置的连续全任务成功。</li>
 <li>论文采用 real-to-sim-to-real 设定：每个任务只提供一条在 Blender 中制作的物体位姿轨迹和重建场景几何，不输入任务专属机器人位姿、接触标注、动作或机器人示教；先在仿真中训练闭环 RL 教师，再冻结教师并蒸馏为真机点云视觉运动策略。</li>
 <li>作者目标是以极少的任务描述自动补全接触与机器人状态，学习可连续执行 Slide–Pivot–Grasp 等多阶段操作的灵巧策略，并实现仿真到真实部署。</li>
-</ul></section><section class="section" id="sec-method"><h2>方法</h2><ul>
+</ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
+  <div class="arch-figure-bar">
+    <span class="arch-badge">📐 论文原版模型结构图（Figure 1）</span>
+    <a href="/assets/figures/2612.23722.png" target="_blank" rel="noopener" class="arch-zoom-link" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2612.23722.png'">🔍 点击放大查看高清原图 ↗</a>
+  </div>
+  <a href="/assets/figures/2612.23722.png" target="_blank" rel="noopener" class="arch-img-wrap" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2612.23722.png'">
+    <img src="/assets/figures/2612.23722.png" onerror="this.onerror=null;this.src='../assets/figures/2612.23722.png'" alt="2612.23722 Figure 1 模型结构图" loading="lazy">
+  </a>
+  <div class="arch-walkthrough"><div class="arch-walk-head">🧭 模型结构图逐模块详解（AI 精读）</div><div class="arch-walk-body"><ul>
+<li><strong>输入与接触模式推断</strong>：输入重建物体/环境几何 $\mathcal O,\mathcal E$ 及单条物体位姿轨迹 $\mathcal T_O=\{(t_k,T_{WO}^k)\}_{k=0}^{K-1}$。Mechanics-guided Contact Generator 根据接触点速度 $\mathbf v_c=\mathbf v_o+\boldsymbol\omega_o\times(\mathbf p_c-\mathbf p_o)$，判定 \textsc{Slide}、\textsc{Pivot} 与 \textsc{Grasp}，并检测支撑切换。</li>
+<li><strong>力学引导重置状态生成</strong>：以 \textsc{Grasp} 段为锚点反向采样可达腕姿态和手–物接触集 $\mathcal C_H$；Contact Fields 构造表面接触域，抓取映射 $G_H(\mathcal C_H)$ 将接触力 $\mathbf f_H$ 转为物体扳手，并约束其补偿重力 $\mathbf w_g$，输出沿参考轨迹分布的、无穿透且时序兼容的机器人 reset states。</li>
+<li><strong>两阶段强化学习教师</strong>：Stage I 从上述重置状态出发，分别学习局部目标条件物体运动转移；Stage II 继承这些局部能力，联合微调共享 teacher policy，使其跨越模式边界并连续完成整条 $\mathcal T_O$，避免仅靠短片段策略造成的切换失败。</li>
+<li><strong>视觉运动蒸馏与部署</strong>：筛选成功的 teacher rollouts，将其状态–动作监督蒸馏为 Point-cloud Visuomotor Policy；策略以场景/物体点云和目标信息为输入，直接预测机器人动作，在真实机器人上执行完整任务，全流程无需任务专属机器人示范。</li>
+</ul></div></div>
+  <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 1 Caption）</summary><div class="arch-cap-text">Overview of EnvDex. Given a single object-pose trajectory and reconstructed scene geometry, the mechanics-guided contact generator infers \textsc{Slide}, \textsc{Pivot}, and \textsc{Grasp} modes and synthesizes mechanically plausible robot reset states. A two-stage reinforcement learning framework first learns local object-motion transitions and then refines a shared policy for uninterrupted whole-task execution. Successful teacher rollouts are then distilled into a point-cloud visuomotor policy for real-robot deployment. No task-specific robot demonstrations are required.</div></details>
+</div>
+<ul>
 <li>整体流程为：物体位姿轨迹与场景几何 → 推断 Slide、Pivot、Grasp 交互模式 → 生成力学可行且时序兼容的重置状态 → Local Transition RL 学习局部物体运动 → Whole-Task RL 打通连续任务 → 将成功教师轨迹蒸馏为点云条件视觉运动策略。</li>
 <li>模式推断利用物体参考点速度、角速度及邻近支撑面的物体点速度：持续平面支撑对应 Slide，绕近似静止支撑边旋转对应 Pivot，脱离支撑的运动对应 Grasp；同时剔除环境穿透并对模式序列做时间正则化。</li>
 <li>接触生成从未来 Grasp 构型反向搜索：先通过 Contact Fields、摩擦锥约束、重力补偿与手部 IK 合成抓取锚点，再将物体相对腕姿和手指接触向前序 Slide/Pivot 帧传播。只有能够从非抓取序列起点一直连接到后续抓取、且通过 IK 和碰撞检测的候选链才被保留。</li>
@@ -587,12 +603,12 @@ details.fold .fold-body {
 </ul>
 <h3 class="sub">一句话总结</h3>
 <p>EnvDex 由浙江大学 Grasp Lab、Torch Kernel 与剑桥大学作者提出，以每任务一条物体轨迹和场景几何生成可衔接的环境接触状态，经两阶段 RL 与点云策略蒸馏，在两种仿真平台取得超过 99% 全任务成功率、在真实 UR5e–LEAP 上取得 35%–70%，但尚未证明条件交换下的组合泛化。</p></div></details>
-<section id="paper-qa" class="qa-section" data-arxiv="2612.23722" data-title="EnvDex">
+<section id="paper-qa" class="qa-section" data-arxiv="2612.23722" data-title="2612.23722">
   <div class="qa-head">
     <h2 class="qa-title">🤖 AI 论文问答</h2>
     <span class="qa-model-badge">AI</span>
   </div>
-  <div class="qa-paper-pill">📌 默认选中本篇：2612.23722 · EnvDex</div>
+  <div class="qa-paper-pill">📌 默认选中本篇：2612.23722 · 2612.23722</div>
   <div class="qa-chips">
     <button type="button" class="qa-chip" data-q="这篇论文的核心创新和解决的痛点是什么？">这篇论文的核心创新和解决的痛点是什么？</button>
     <button type="button" class="qa-chip" data-q="请详细讲讲它的方法模块和公式原理">请详细讲讲它的方法模块和公式原理</button>
@@ -602,7 +618,7 @@ details.fold .fold-body {
   <div class="qa-messages" id="qa-messages">
     <div class="qa-msg assistant">
       <div class="qa-role">AI 论文助读</div>
-      <div class="qa-body">已默认选中本篇论文<strong>《EnvDex》</strong>（arXiv: 2612.23722）并加载全文深读上下文。可点击上方快捷问题或直接输入提问，我将基于本篇论文为你解答。</div>
+      <div class="qa-body">已默认选中本篇论文<strong>《2612.23722》</strong>（arXiv: 2612.23722）并加载全文深读上下文。可点击上方快捷问题或直接输入提问，我将基于本篇论文为你解答。</div>
     </div>
   </div>
   <div class="qa-input-row">
