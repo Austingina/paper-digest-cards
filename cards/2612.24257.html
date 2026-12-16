@@ -518,15 +518,15 @@ details.fold .fold-body {
 <div class="wrap">
 <article class="card">
 <header class="header">
-<div class="meta"><span class="badge topic">π 系列</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.24257" rel="noopener noreferrer" target="_blank">arXiv 2612.24257</a></span><span class="badge">深读</span></div>
+<div class="meta"><span class="badge topic">交互表示与组合泛化</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.24257" rel="noopener noreferrer" target="_blank">arXiv 2612.24257</a></span><span class="badge">深读</span></div>
 <h1>深读｜Internalizing Sensorimotor Foresight Without Goal Images</h1>
 <div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2612.24257" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
 </header>
 <section class="section"><h2>问题</h2><ul>
-<li>仅依赖全局语言指令的多阶段 VLA 容易出现阶段间感知混淆：相同画面在不同任务阶段可能对应不同动作，原始 π0.5 在抽屉、倾倒、微波炉等长时程任务上甚至会完全失败。</li>
-<li>显式目标图像能缓解这一问题，但部署时需要目标图库、检索或生成管线；在线编码增加重规划延迟与阶段切换尖峰，固定示范终点还可能因场景布局变化而失效。</li>
-<li>论文研究仿真 RoboMemArena 中的闭环操作：策略每次输出 10 步动作块并持续重规划；评测器提供当前阶段文本，但推理时不提供目标图像或视觉查找表。</li>
-<li>作者目标是把短期视觉—动作预测能力内化到 π0.5 的训练过程，在不依赖推理期目标图像的前提下逼近经过校准的显式视觉子目标性能上限，同时降低部署延迟。</li>
+<li>多阶段操作只依赖全局语言指令时，策略容易出现阶段混淆：在部分可观测场景中，相似画面可能对应不同阶段和动作；原始 π0.5 在 RoboMemArena 的抽屉、倾倒、微波炉等 10 个长时程任务上成功率为 0。</li>
+<li>显式视觉子目标可以缓解阶段混淆，但部署时需要检索或生成目标图像；这不仅增加持续推理延迟和阶段切换时的编码峰值，还可能因示范布局与当前场景不一致而失效。</li>
+<li>论文研究的是 RoboMemArena 仿真闭环操作：策略每 10 步重新规划，接收实时主相机/腕部相机图像、全局任务文本以及评测器提供的当前阶段文本；训练会更新 π0.5 策略，只有 V-JEPA 2-AC 或 SigLIP 监督教师保持冻结。</li>
+<li>作者的目标是：把未来传感器—动作动态作为训练期辅助监督内化到 π0.5 中，在部署时完全移除目标图像、目标查询表和预测解码器，同时尽量逼近经过校准的显式视觉子目标性能上限。</li>
 </ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
   <div class="arch-figure-bar">
     <span class="arch-badge">📐 论文原版模型结构图（Figure 1）</span>
@@ -544,64 +544,59 @@ details.fold .fold-body {
   <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 1 Caption）</summary><div class="arch-cap-text">Brain-inspired internalized foresight architecture and headline paired evaluation of Goal-Free Predictive JEPA (\textsc{Foresight-JEPA}) on $\pi_{0.5}$. (a) Compiled goal-free deployment graph: live dual-camera observations ($V$) and top-down stage+task framing ($T$) form a strictly goal-free context prefix $B=[V,T]$ (968 slots; external goal $Z$ removed). Sixteen learnable prospective queries $F\in\mathbb{R}^{16\times 2048}$ attend strictly to $B$ and $F$ inside the PaliGemma backbone under block-causal mask $B\to F\to A$, and the flow-matching action expert (modulated via AdaRMS) reads $[B,F,A]$ to sample a 10-step action chunk at 54.44\,ms (18.37\,Hz). (b) Training-only predictive coding branch (discarded at rollout): a 2-layer 38-leaf decoder maps query states $H_F$ (plus 48 mask tokens per view) to forecast offline $t{+}10$ frozen V-JEPA~2-AC ViT-g/16 spatiotemporal latents ($2\times 64\times 1{,}408$) under stop-gradient cosine loss ($\lambda=0.1$); target latents never enter prefix $B$. (c) Paired terminal success across 24 RoboMemArena tasks (2,400 starts, seed 42): spatiotemporal foresight (\textsc{Foresight-JEPA}) gains $+5.17$\,pp over \textsc{Stage-Text} ($+4.33$\,pp over static-appearance \textsc{Foresight-SigLIP}) and retains 93.9\% of the divisive-normalized oracle ceiling (\textsc{RGB-L2}).</div></details>
 </div>
 <ul>
-<li>整体流程为：当前主视角与腕部 RGB 图像，加上“当前阶段文本＋全局任务文本”，构成无目标图像前缀 \(B=[V,T]\)；PaliGemma 编码该前缀，16 个前瞻查询 \(F\) 汇聚未来状态信息，流匹配动作专家读取 \([B,F,A]\) 并生成 10 步连续动作块。</li>
-<li>Stage-Text 先以零新增参数方式改造文本接口：将当前阶段格式化为 <code>Subtask: stage;</code>，独立分词后置于清洗过的全局任务指令之前，保证只有一个 BOS 且不截断文本，用阶段上下文消除跨阶段感知混淆。</li>
-<li>Foresight-JEPA 在前缀后加入 16 个、维度为 2,048 的可学习前瞻查询，采用 \(B\to F\to A\) 块因果掩码：查询只能读取实时视觉、阶段/任务文本及查询自身，动作专家则可读取前缀和查询，避免未来目标泄漏。</li>
-<li>训练时，查询状态经两层预测解码器预测 \(t+10\) 的双视角冻结 V-JEPA 2-AC 时空潜变量；目标使用停止梯度余弦损失，并与 π0.5 原有流匹配动作损失联合优化。这里预测的是一个动作块之后的动态表征，而不是重建 RGB 像素。</li>
-<li>Foresight-SigLIP 保持相同的 16 查询、上下文长度和解码器结构，只把监督目标换成 \(t+10\) 的静态 SigLIP 图像潜变量，用于区分“时空动态预测”与“静态外观预测”的贡献。</li>
-<li>部署时移除 V-JEPA 2-AC 教师和 38-leaf 预测解码器，仅保留 π0.5 与一个含 32,768 个参数的查询叶；策略前缀仍完全不含目标图像。π0.5 策略本身并非冻结，仅教师视觉编码器及用于目标构造的视觉塔冻结。</li>
-<li>为建立公平上限，作者另外设计 RGB、RGB-L2、Pooled、Full 四种显式目标控制；其中 RGB-L2 仅对每个 SigLIP 目标 token 做 \(\ell_2\) 归一化，以隔离目标 token 尺度、压缩和可见目标重建带来的混杂因素。</li>
+<li><strong>整体流程</strong>：实时双视角 RGB 与“当前阶段+全局任务”文本形成无目标前缀 \(B=[V,T]\)；16 个可学习前瞻查询 \(F\) 在 PaliGemma 中读取该前缀，动作专家再基于 \([B,F,A]\) 生成 10 步连续动作块。</li>
+<li><strong>阶段文本接口</strong>：Stage-Text 将 <code>Subtask: stage;</code> 独立分词后置于清理过的全局任务指令之前，保持单一 BOS、避免 200-token 范围内截断；该改动不增加参数，并被所有 foresight 与视觉目标对照共享。</li>
+<li><strong>Foresight-JEPA</strong>：采用 \(B\to F\to A\) 的块因果掩码，前瞻查询只能访问实时视觉、阶段/任务文本以及查询自身，不能看到未来目标；训练时用两层预测解码器，将查询状态映射到 \(t+10\) 的双视角 V-JEPA 2-AC 时空潜变量，并以 stop-gradient 余弦损失辅助动作流匹配训练。</li>
+<li><strong>静态表征对照</strong>：Foresight-SigLIP 保持相同的 16-query 推理图、解码器形式和辅助损失权重，只把预测目标换成 \(t+10\) 单帧的冻结 SigLIP 静态外观特征，用于区分“动态前瞻”与“增加查询容量/预测任务”本身的作用。</li>
+<li><strong>编译式部署</strong>：训练完成后移除 V-JEPA 2-AC 教师和 38-leaf 预测解码器，仅保留一个含 32,768 个参数的查询 leaf；部署前缀中没有目标图像 token，也不挂载视觉目标存储。</li>
+<li><strong>校准视觉上限</strong>：论文设置 RGB、RGB-L2、Pooled、Full 四个显式目标对照。关键控制是对冻结 SigLIP 目标 token 逐 token 做 L2 归一化，以排除外部目标特征与 π0.5 原生 token 之间约 190 倍的范数失配；Full 额外执行可见目标自编码，区别于无目标泄漏的未来预测。</li>
 </ul></section><section class="section"><h2>实验与结果</h2><ul>
-<li>Stage-Text 在 2,400 次闭环评测中达到 34.12% 终局成功率和 60.38% 阶段完成率；这说明只增加明确的阶段文本结构，就能显著改善仅有全局指令时的阶段混淆。</li>
-<li>Foresight-JEPA 达到 39.29% 终局成功率和 63.96% 阶段完成率，相对 Stage-Text 提升 5.17 个百分点，95% 配对 bootstrap 区间为 \([+3.25,+7.08]\)；24 个任务上的胜/平/负为 17/2/5。严格同设备的 1,440 个起始状态上，提升扩大到 7.71 个百分点，区间为 \([+5.21,+10.21]\)。</li>
-<li>相同结构但预测静态 SigLIP 表征的 Foresight-SigLIP 仅达到 34.96% 终局成功率；Foresight-JEPA 高出 4.33 个百分点，区间为 \([+2.46,+6.17]\)。Foresight-SigLIP 相对 Stage-Text 的增益只有 0.83 个百分点，区间跨零，支持主要收益来自时空动态预测而非增加查询容量。</li>
-<li>原始 RGB 目标控制只有 32.25% 终局成功率，而逐 token \(\ell_2\) 归一化后的 RGB-L2 达到 41.83%，提升 9.58 个百分点，区间为 \([+7.71,+11.46]\)。论文将原 RGB 与 Full 之间表面上的 10.62 个百分点差距主要归因于约 190 倍的 token 范数失配，而不是目标重建机制。</li>
-<li>Pooled 与 Full 分别达到 42.04% 和 42.88%；相对 RGB-L2，四倍池化仅增加 0.21 个百分点，可见目标自编码仅增加 1.04 个百分点，后者区间为 \([-0.96,+2.96]\)，均未显示可靠终局增益。因此作者把 41.83% 的 RGB-L2 视为较干净的显式视觉子目标上限。</li>
-<li>Foresight-JEPA 保留 RGB-L2 终局成功率的 93.9%，总体仅低 2.54 个百分点；阶段完成率只低 0.93 个百分点，区间为 \([-2.23,+0.43]\)。在 1,679 个严格同设备样本上，终局差距为 \(-2.15\) 个百分点，区间 \([-4.59,+0.28]\)。</li>
-<li>推理延迟方面，Foresight-JEPA 为 54.44 ms/次重规划，即 18.37 Hz，与 Stage-Text 的 54.71 ms 基本一致；相比 RGB-L2 的 61.13 ms 快 10.9%，同时消除了 RGB-L2 每次阶段切换额外出现的 73.57 ms 在线 SigLIP＋归一化编码尖峰。</li>
+<li>在 24 个任务、2,400 个配对起点上，Foresight-JEPA 达到 <strong>39.29% 终局成功率、63.96% 阶段完成率</strong>；Stage-Text 分别为 34.12% 和 60.38%，即终局成功率提高 <strong>5.17 个百分点</strong>，95% 配对 bootstrap 区间为 \([+3.25,+7.08]\)，任务级胜/平/负为 17/2/5。</li>
+<li>在 1,440 个严格同设备配对起点上，Foresight-JEPA 相对 Stage-Text 的终局增益扩大到 <strong>7.71 个百分点</strong>，95% 区间为 \([+5.21,+10.21]\)，说明主结论在控制执行设备后仍成立。</li>
+<li>相同查询结构的 Foresight-SigLIP 仅达到 <strong>34.96%</strong> 终局成功率，比 Stage-Text 高 0.83 个百分点，区间 \([-1.04,+2.62]\)；Foresight-JEPA 则比它高 <strong>4.33 个百分点</strong>，区间 \([+2.46,+6.17]\)。这支持收益主要来自时空动态预测，而非单纯增加查询或预测静态未来外观。</li>
+<li>显式目标对照中，未归一化 RGB 仅为 <strong>32.25%</strong>；逐 token L2 归一化后，RGB-L2 升至 <strong>41.83%</strong>，提高 <strong>9.58 个百分点</strong>，区间 \([+7.71,+11.46]\)。进一步做 4 倍池化为 42.04%，Full 可见目标自编码为 42.88%，但 Full 相对 RGB-L2 的 <strong>+1.04 个百分点</strong>区间为 \([-0.96,+2.96]\)，没有可靠终局增益。</li>
+<li>Foresight-JEPA 达到 RGB-L2 校准视觉上限的 <strong>93.9%</strong>，总体终局差距为 −2.54 个百分点；在 1,679 个严格同设备案例中差距为 −2.15 个百分点，区间 \([-4.59,+0.28]\)。阶段完成率仅低 0.93 个百分点，区间 \([-2.23,+0.43]\)，处于统计噪声范围。</li>
+<li>部署时 Foresight-JEPA 每次 10 步重规划耗时 <strong>54.44 ms（18.37 Hz）</strong>，与 Stage-Text 的 54.71 ms 基本一致；相比 RGB-L2 的 61.13 ms 快 <strong>10.9%</strong>，并消除了后者每次阶段切换额外 <strong>73.57 ms</strong> 的在线 SigLIP+L2 编码峰值。</li>
 </ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
-<li>证据来自单一仿真基准、单一训练种子 42 和单个训练检查点；配对 reset bootstrap 能衡量评测起始状态的不确定性，但不能覆盖训练种子方差。下一步应至少训练多个种子，并分别报告任务间、训练间和部署设备间方差。</li>
-<li>当前策略依赖评测器提供准确的“当前阶段”文本，因此并非完全自主的阶段识别系统；真实机器人中若阶段切换判断错误，Stage-Text 与 Foresight-JEPA 都可能被错误上下文带偏。可加入学习式阶段估计器，并测试阶段标签延迟、遗漏和错误注入。</li>
-<li>全部结果来自 RoboMemArena 仿真，尚未证明 V-JEPA 潜变量预测能跨越真机视觉噪声、接触动力学、控制延迟和相机标定偏差。可在相同 π0.5/OpenPI 执行接口上做仿真到真机迁移，并保持配对初始状态与故障恢复记录。</li>
-<li>教师只预测固定 \(t+10\) 未来，恰好对应一个 10 步动作块；论文未验证不同预测跨度、动作块长度或多尺度未来监督。可比较 \(t+5/t+10/t+20\)、多时间尺度查询，以及对接触事件自适应的预测时域。</li>
-<li>Foresight-JEPA 已接近校准后的 RGB-L2，但在静态空间记忆类任务上仍可能落后于显式目标，而论文主要强调其在倾倒和转移等动态任务上的优势。可按“动态变化、目标姿态记忆、遮挡、长时等待”分层报告，并研究短期 JEPA 预测与轻量情景记忆的组合。</li>
-<li>四种视觉目标上限使用训练示范中的固定 canonical donor endpoint；这能统一比较，却不能代表场景自适应扩散子目标或在线规划器的最佳上限。后续应加入布局扰动、未见物体位置以及生成式目标失真的压力测试，但不能直接把本文数字外推到这些设定。</li>
+<li>所有训练结果均来自 <strong>单一训练种子 42 和单一检查点</strong>；配对 reset bootstrap 只能衡量起点层面的波动，不能估计训练种子方差。应至少增加 3–5 个训练种子，并分别报告任务级均值、方差和最差种子表现。</li>
+<li>证据限于 RoboMemArena 仿真、24 个已验证任务和评测器提供的真实当前阶段标签；尚未证明在真机视觉噪声、未知布局、错误阶段识别或语言规划器自行切换阶段时仍能保持收益。</li>
+<li>“达到视觉子目标上限的 93.9%”是相对于本文的固定示范终点 RGB-L2 对照，而非所有可能视觉规划器的理论上限；在线生成、场景自适应的目标图像可能形成不同上限。</li>
+<li>Foresight-JEPA 的前瞻状态是隐式且不可直接编辑的。整体闭环成功率及静态/动态监督对照说明策略受益于动态预测，但没有通过查询置零、时间打乱、阶段交换、未来目标反向等干预证明策略持续遵循了哪一种运动意图。</li>
+<li>可继续做的实验是构造物体×目标×场景的交叉留出：保持物体和目标分别见过，只留出其组合；同时加入抓取成功但放置错误、目标移动、动作失败后的恢复任务，以判断前瞻表征是在记忆关联，还是支持在线目标跟随与重新规划。</li>
 </ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
-<li>平台：RoboMemArena 仿真环境，24 个已验证任务，任务 ID 为 1–3、6–26；任务 4、5 因需要单独验证阶段映射而未纳入。</li>
-<li>机器人观测：当前主相机与腕部相机的全分辨率 RGB 图像，送入策略时为 \(224\times224\)；同时输入全局任务文本和评测器提供的当前阶段文本。</li>
-<li>基础模型：预训练 π0.5 的 PaliGemma 视觉语言骨干与流匹配动作专家；连续动作块形状为 \(10\times7\)，训练实现中填充至 32 维。</li>
-<li>数据：2,400 条示范、2,062,275 个动作窗口；Foresight-JEPA 有 1,998,575 个有效未来窗口。显式目标控制使用 7,000 个阶段终点，部署查找表含来自 24 条训练示范的 70 个任务—阶段条目。</li>
-<li>训练：所有 24 任务策略使用相同数据，随机种子 42，batch size 128，训练 30,000 次优化更新；评测采用衰减率 0.999 的 EMA 权重。</li>
-<li>Foresight-JEPA：16 个前瞻查询，前缀总长度 984；未来目标为 \(t+10\) 的冻结 V-JEPA 2-AC ViT-g/16 潜变量，双视角尺寸为 \(2\times64\times1,408\)。</li>
-<li>预测解码器：两层 Transformer、宽度 1,024、38 个参数叶；每个视角增加 48 个可学习 mask token 和视角嵌入；预测损失权重 \(\lambda=0.1\)。</li>
-<li>部署参数：基础 π0.5 为 51 个参数叶，部署版 Foresight-JEPA 为 52 个叶，仅新增一个含 32,768 个参数的查询叶；教师与预测解码器均移除。</li>
-<li>显式目标控制：目标图像经冻结 SigLIP 编码为双视角共 512 个、每个 2,048 维的 patch token；RGB-L2 对每个 token 独立执行 float32 \(\ell_2\) 归一化。</li>
-<li>闭环协议：每 10 步重规划一次，每个 episode 最多 2,500 步；每任务使用 reset seed 100–199，共 100 次、总计 2,400 次，且主要方法和四个目标控制均无 episode 丢弃。</li>
-<li>随机性控制：使用相同的已验证仿真初始状态、稳定前后状态、双相机像素检查，以及 seed 42 的逐请求高斯动作噪声流。</li>
-<li>指标：终局成功率 TSR 与平均阶段完成率 CSR；差值区间使用 10,000 次任务内配对 bootstrap，置信水平为 95%。</li>
-<li>延迟：单张无竞争 GPU 上测量每个 10 步动作块的稳态中位延迟，先预热 5 次，再统计 50 次迭代。</li>
+<li><strong>平台与任务</strong>：RoboMemArena 仿真；24 个已验证任务，即任务 ID 1–3、6–26，任务 4、5因需要额外阶段映射验证而排除。</li>
+<li><strong>机器人输入</strong>：主相机与腕部相机双视角 RGB，分辨率均为 \(224\times224\)；每次请求还接收全局任务文本和评测器给出的当前阶段文本。</li>
+<li><strong>策略输出</strong>：π0.5 的流匹配动作专家生成 \(10\times7\) 连续动作块，内部填充到 32 维；每 10 个环境步重新规划，单个 episode 最多 2,500 步。</li>
+<li><strong>模型</strong>：所有策略基于相同的预训练 π0.5 PaliGemma 与 flow-matching action expert；训练策略权重并使用 EMA 参数评测，EMA 衰减率为 0.999。</li>
+<li><strong>前缀规模</strong>：Pure 与 Stage-Text 为 968 slots；Foresight-SigLIP 和 Foresight-JEPA 加入 16 个查询后为 984 slots。</li>
+<li><strong>Foresight-JEPA 目标</strong>：冻结的 V-JEPA 2-AC ViT-g/16 在 \(t+10\) 处生成双视角 \(2\times64\times1{,}408\) 时空潜变量；有效未来监督窗口为 1,998,575 个。</li>
+<li><strong>预测解码器</strong>：两层 Transformer、宽度 1,024、38 个 parameter leaves；接收 16 个查询状态、每视角 48 个 mask token 和视角嵌入；辅助余弦损失权重 \(\lambda=0.1\)。</li>
+<li><strong>训练数据</strong>：2,400 条示范、2,062,275 个动作窗口；所有 24-task 策略使用相同数据，batch size 128，训练 30,000 次 optimizer update，训练种子为 42。</li>
+<li><strong>显式目标数据</strong>：训练窗口使用所在阶段最后一个动作前的双视角帧，共 7,000 个阶段终点；评测时按“任务、阶段”键检索固定 donor endpoint，共 70 个条目，来源为 24 条训练示范。</li>
+<li><strong>评测协议</strong>：每任务 100 个 reset，种子 100–199，共 2,400 次；使用相同初始仿真状态、双相机像素检查及逐请求确定性高斯动作噪声流，无丢弃 episode。</li>
+<li><strong>统计</strong>：终局成功率 TSR 与平均阶段完成率 CSR；95% 置信区间采用 10,000 次任务内配对 reset bootstrap，bootstrap 种子为 42。</li>
+<li><strong>时延测量</strong>：单张无竞争 GPU，预热 5 次后测量 50 次，报告每个 10 步动作块的稳态中位时延；正文未披露具体 GPU 型号。</li>
+<li><strong>Pure 对照范围</strong>：本文同设备配对重测仅覆盖 480 个案例；19.25% TSR / 32.25% CSR 是历史 24-task、2,400 起点结果，不能与完整 2,400 案例的新方法结果视为完全配对比较。</li>
 </ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
-<li>推荐这篇的核心原因不是“又给 π0.5 加了一个辅助损失”，而是它用严格匹配的静态预测对照和视觉目标校准实验，分离了阶段文本、查询容量、动态表征监督与目标 token 尺度四类因素。</li>
-<li>对 π 系列实践更直接的价值是：训练期可使用较重的视频世界模型教师，部署时却只留下极小查询参数和原动作执行图，在保持闭环频率的同时移除目标图像基础设施。</li>
+<li>推荐这篇的核心原因不是又增加了一种视觉目标表示，而是它检验了一个更直接的问题：能否让 π0.5 在训练期通过未来动态预测学会使用阶段条件，并在部署时不再依赖显式目标图像。</li>
+<li>论文还揭示了一个容易被忽略的评测混淆：视觉目标 token 的尺度校准本身可带来 9.58 个百分点增益，因此比较不同条件接口时，必须控制 token 范数、容量、可见信息和推理开销。</li>
 </ul>
-<h3 class="sub">与π系列的关系</h3>
+<h3 class="sub">与本项目关系</h3>
 <ul>
-<li>本文直接采用 π0.5 的 PaliGemma＋流匹配动作专家，并修改其上下文组织、注意力图和训练目标；它不是 π0、π0-FAST、π0.5 或 OpenPI 的官方后续版本。</li>
-<li>对 π0.5 的主要改动是加入结构化阶段文本、16 个前瞻查询，以及训练期 V-JEPA 2-AC 潜变量预测分支；原有连续动作流匹配目标和 10 步动作块执行方式仍被保留。</li>
-<li>与 π0-FAST 的离散动作 token 路线不同，本文没有改用 FAST 动作表示；与 π0.5 的开放世界泛化主线相比，本文集中研究多阶段闭环操作中的内部未来表征。</li>
-<li>论文没有报告在 π0、π0-FAST 或官方 OpenPI 实现上的迁移结果，也没有与这些变体做直接数值对比；因此不能据此断言该收益会自动适用于其他 π 系列检查点。</li>
-<li>文中未显示作者团队与 Physical Intelligence 或 Austin 存在合作关系；可确认的联系仅是采用 π0.5 架构。作者机构为 EBKernel Technologies Co., Ltd. 的 Lab for Brain-Inspired Embodied Intelligence。</li>
+<li>它与 Austin 的 G/A-F 路线形成互补：G/A-F 把“接近哪里、物体应如何运动”作为显式、可编辑的交互几何接口；Foresight-JEPA 则把 \(t+10\) 的物体—场景动态压入训练期潜变量，使 π0.5 在运行时仅依赖实时视觉和阶段文本。后者可以作为 OpenPI π0.5 执行器的内部化动态正则，但不能替代 G/A-F 在方向编辑、目标交换和诊断方面的能力。</li>
+<li>论文提供了闭环结果以及 SigLIP 静态预测、V-JEPA 动态预测和显式视觉目标之间的对照，却没有类似 G 置零、反向、交换的因果消融。因此它证明“动态预测监督改善闭环表现”，但尚不能证明策略会持续服从某个可编辑的物体运动方向。</li>
+<li>数据协议没有报告系统性的物体×目标×场景交叉覆盖或未见组合留出，也未单独统计“已抓取但放错目标”、目标移动后的持续跟随和失败恢复；因而不能据此判断其潜变量是否支持 Austin 所关注的组合泛化，而不是强化熟悉的任务—阶段关联。</li>
 </ul>
-<h3 class="sub">对Austin研究的启发</h3>
+<h3 class="sub">启发</h3>
 <ul>
-<li>可在 OpenPI 的观测—动作接口中增加固定数量的 prospective query slots，保持动作专家与执行器接口不变；训练时接入视频表征教师，导出部署模型时强制检查教师、预测头和目标图像键均已删除。</li>
-<li>对引导场 \(G\) 或阶段条件遵循研究，应把“阶段文本是否正确”“查询是否编码未来动态”“动作是否服从当前阶段”拆成独立监控项，而不是只看终局成功率。</li>
-<li>评测时应加入本文式单变量控制：相同查询数量下比较静态 SigLIP 与时空 JEPA 目标；显式视觉条件进入 VLA 前先检查逐 token 范数，避免把尺度匹配误判成结构创新。</li>
-<li>闭环基准应同时记录终局成功、阶段完成、阶段切换延迟和恢复行为，并提供严格同设备分层；否则数个百分点的策略差异可能与服务硬件或 rollout 漂移混杂。</li>
-<li>可执行的下一组实验是：在同一 OpenPI 检查点上比较无查询、静态未来查询、动作条件时空未来查询和多尺度未来查询，并在阶段标签错误、布局变化和真机接触扰动下分别测量性能退化。</li>
+<li>在 OpenPI π0/π0.5 执行器上建立四臂对照：仅语言、语言+G/A-F、仅 Foresight-JEPA、G/A-F+Foresight-JEPA；统一模型容量和训练数据，测试显式几何条件与内部动态预测是互补还是相互替代。</li>
+<li>对 G/A-F+JEPA 模型执行干预评测：将 G/F 置零、反向、在样本间交换，并将 JEPA 查询置零或时间打乱；分别记录动作方向变化、目标跟随时间和终局成功率，以区分“真正读取接口”与“把接口当任务 ID”。</li>
+<li>将 JEPA 预测目标从整幅未来场景进一步约束到语言选定的物体或部件轨迹，并比较物体运动潜变量、机械臂末端未来和全场景 V-JEPA 潜变量，检验哪种监督更能迁移到未见物体×目标组合。</li>
+<li>构造同一初始场景配不同目标、同一物体配相反运动方向以及物体/目标/场景三轴留出；除终局成功外，单独报告抓取成功率、正确放置率、目标持续跟随、错误放置和失败恢复。</li>
+<li>所有外部 G/A-F token 应像本文 RGB-L2 一样审计逐 token 范数、注入位置和查询容量，避免把尺度失配误判为“策略不理解几何条件”。</li>
 </ul>
 <h3 class="sub">一句话总结</h3>
-<p>EBKernel Technologies 脑启发具身智能实验室在 π0.5 上用训练期 \(t+10\) V-JEPA 2-AC 预测塑造16个前瞻查询，使无目标图像策略在24个 RoboMemArena 任务上达到39.29%终局成功率、保留校准视觉上限的93.9%，并以54.44 ms闭环重规划消除在线目标编码开销。</p></div></details>
+<p>EBKernel Technologies 脑启发具身智能实验室提出在 π0.5 训练期预测 \(t+10\) V-JEPA 2-AC 动态潜变量、部署期移除预测分支的 Foresight-JEPA，在 2,400 次 RoboMemArena 闭环测试中取得 39.29% 终局成功率，较 Stage-Text 提高 5.17 个百分点并达到 RGB-L2 视觉目标上限的 93.9%。</p></div></details>
 <section id="paper-qa" class="qa-section" data-arxiv="2612.24257" data-title="Internalizing Sensorimotor Foresight Without Goal Images">
   <div class="qa-head">
     <h2 class="qa-title">🤖 AI 论文问答</h2>
