@@ -518,15 +518,15 @@ details.fold .fold-body {
 <div class="wrap">
 <article class="card">
 <header class="header">
-<div class="meta"><span class="badge topic">π 系列</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.26909" rel="noopener noreferrer" target="_blank">arXiv 2612.26909</a></span><span class="badge">深读</span></div>
+<div class="meta"><span class="badge topic">交互表示与组合泛化</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.26909" rel="noopener noreferrer" target="_blank">arXiv 2612.26909</a></span><span class="badge">深读</span></div>
 <h1>深读｜Knowing Is Not Acting</h1>
 <div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2612.26909" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
 </header>
 <section class="section"><h2>问题</h2><ul>
-<li>VLA 训练常用几何、语义或运动教师为视觉 token 提供稠密监督，并以线性探针、验证集流匹配损失和开环动作误差筛选模型；但这些指标只反映信息是否可解码或动作是否接近示范，不保证策略能通过自身动作专家持续完成闭环纠错。</li>
-<li>论文聚焦一个具体失效模式：策略内部可以更准确地编码机械臂位姿，却在机械臂初始状态偏离训练分布时更容易失败；此外，某一状态分量的探针改善，可能掩盖夹爪等其他控制相关变量的退化。</li>
-<li>作者以官方 π0.5 LIBERO 检查点为起点，在 LIBERO/LIBERO-Plus 中比较全量微调、LoRA 和冻结动作专家等适配方式，并在 CALVIN 上补充三随机种子实验；策略均通过动作分块、条件流匹配和闭环重规划执行，而非只做开环动作预测。</li>
-<li>目标是判断表征可解码性、教师选择、监督接口和离线动作指标能否可靠预测闭环控制，并找出辅助监督在何种边界条件下真正有益。</li>
+<li>VLA 策略的中间特征可能更容易线性解码机器人位姿，但“知道状态”不等于能通过动作专家将其转化为连续、闭环的纠正动作；仅凭线性探针选择检查点，可能选出控制更差的模型。</li>
+<li>几何、语义或运动教师可为数百个视觉 token 提供稠密监督，但辅助目标也会改变动作专家依赖的共享视觉特征；特征对齐损失、验证集流匹配损失和开环动作误差未必能预测部署表现。</li>
+<li>论文以官方 π0.5 LIBERO 检查点为起点，在 LIBERO/LIBERO-Plus 中比较全量微调、LoRA 和冻结动作路径的显式模块，并用闭环 rollout 检验初始机械臂状态及其他分布扰动；另在 CALVIN 上进行三随机种子验证。</li>
+<li>作者目标是厘清表示质量、监督接口、适配方式和部署分布如何共同影响控制，并建立不能被离线代理指标替代的闭环模型选择依据。</li>
 </ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
   <div class="arch-figure-bar">
     <span class="arch-badge">📐 论文原版模型结构图（Figure 1）</span>
@@ -544,69 +544,59 @@ details.fold .fold-body {
   <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 1 Caption）</summary><div class="arch-cap-text">\textbf{Two routes for auxiliary supervision in \pif{}.} Left: a trainable explicit module injects auxiliary features into a frozen action path (shown in the frozen-expert configuration). Right: an intermediate alignment loss updates shared visual features during fine-tuning. Dense and Relational supervise visual tokens directly, whereas Query supervises additional training-only tokens that attend to the prefix and are discarded at inference. We also evaluate low-rank decoder updates paired with a trainable action expert.</div></details>
 </div>
 <ul>
-<li>整体流程为：前视图、腕部相机图像与自然语言指令进入 PaliGemma 视觉语言骨干，形成多模态前缀 token；π0.5 动作专家以这些 token 为条件，通过条件流匹配生成动作 chunk，执行后再根据新观测闭环重规划。</li>
-<li>作者在相同动作目标和可训练参数集合下，比较 action-only 控制组与加入辅助损失的模型。辅助教师特征离线提取、空间重采样并压缩，然后监督骨干中间层；因此主要改变的是表征训练信号，而非推理时的动作形式。</li>
-<li>比较三种监督接口：</li>
-<li>Dense：让前视图的每个 patch token 直接预测同位置教师特征，直接改变动作专家后续读取的视觉 token。</li>
-<li>Relational：不回归具体教师向量，而是匹配各空间位置之间的两两余弦关系。</li>
-<li>Query：训练时加入可学习查询 token，由其读取已有前缀并预测区域池化教师目标；动作 token 和原有前缀不能反向关注这些查询，且查询在推理时被丢弃。</li>
-<li>为定位稠密监督的干扰来源，作者还测试辅助损失退火、只从部分通道读取特征、较小固定损失权重及训练中途关闭辅助损失；这些干预不改变 π0.5 的条件流匹配执行机制。</li>
-<li>LoRA 设定冻结 PaliGemma 原权重，在解码器注意力和 MLP 投影中加入低秩适配器，同时保持动作专家可训练；其 Dense-VGGT 模型与参数配置相同的 action-only LoRA 对照，而不是与冻结专家模型混比。</li>
-<li>另一条路线冻结视觉语言骨干和动作专家，仅训练显式外挂模块，包括 VGGT 几何适配器、预测未来特征的 latent-lookahead，以及基于 Grounding DINO 检测区域的对象分支；这些模块在推理时可继续向冻结动作路径注入特征，用于检验“训练期表征约束”与“运行时显式辅助”是否具有不同效果。</li>
+<li>整体流程为：前视图、腕部相机图像与自然语言指令进入 PaliGemma 视觉语言骨干，π0.5 动作专家以条件流匹配生成动作块；训练时加入外部视觉教师监督，部署时由策略闭环重规划。</li>
+<li><strong>Dense 接口</strong>直接让第 12 层的 256 个前视图 patch token 预测空间对齐的教师特征。它对共享视觉 token 施加逐位置余弦损失，因此会直接改变动作专家后续读取的表示。</li>
+<li><strong>Relational 接口</strong>不预测教师特征本身，而是匹配所有有效空间位置之间的成对余弦相似度；它保留教师特征的关系结构，并允许正交基变换。</li>
+<li><strong>Query 接口</strong>在训练时附加 16 个可学习 query token，用其预测区域池化后的教师目标。query 可以读取前缀，但原前缀和动作专家不能读取 query；这些 token 在推理时被丢弃，因此辅助监督只通过训练梯度影响共享骨干。</li>
+<li>论文还测试辅助损失退火、只读取部分通道的投影头，以及显式几何、未来特征预测和目标区域分支，用于区分“教师内容是否有用”“监督如何进入策略”与“推理时是否依赖辅助模块”。</li>
+<li>每种适配方式都配有训练参数和动作目标相同、仅令辅助损失权重为零的 action-only 对照；论文同时区分“优于 Dense 模型”和“优于 action-only 基线”，避免把修复辅助监督造成的损害误报为绝对收益。</li>
 </ul></section><section class="section"><h2>实验与结果</h2><ul>
-<li>最明确的反例出现在 LoRA：Dense-VGGT 将留出示范上的机械臂状态探针 \(R^2\) 从 0.6983 提高到 0.7265，位置 RMSE 从 8.21 cm 降至 7.58 cm，但 372 个机械臂初始状态扰动 episode 的成功率从 72.04% 降至 62.37%，下降 9.68 个百分点，95% 置信区间为 \([-14.78,-4.84]\) 个百分点。</li>
-<li>上述两模型在 282 个初始状态上结果一致，其中共同成功 205 个、共同失败 77 个；其余 90 个分歧案例中，Dense 模型只赢 27 个，action-only 模型赢 63 个。若按更好的机械臂探针选择模型，会净损失 36 次成功。</li>
-<li>这一反转不能简单解释为“所有状态表征都更好”：LoRA Dense-VGGT 的夹爪状态探针 \(R^2\) 同时从 0.8185 降至 0.7124，下降 0.1061；在全部 2,464 个干预子集 episode 上，成功率也从 85.39% 降至 81.25%。</li>
-<li>全量微调下并未出现“探针提高而控制变差”的同型反转：action-only 的机械臂探针 \(R^2\)、位置 RMSE 和 RIS 成功率分别为 0.7688、6.17 cm 和 69.89%，Dense 对应为 0.7049、7.98 cm 和 64.25%。辅助损失退火把 RIS 成功率恢复到 70.43%，但其全部 2,464 个 episode 成功率为 87.26%，仍低于 action-only 的 88.51%。</li>
-<li>在固定教师身份的对照中，将直接稠密 patch 匹配替换成仅训练时使用的区域池化 Query 监督，对 VGGT、DINOv3 和 Track4World 的初始状态扰动成功率分别带来 3.77–5.11 个百分点的恢复。该结论是相对 Dense 模型而言，不能自动解释为超过 action-only；Track4World 在其余六类扰动上的损失还超过了 RIS 收益，导致总体判断反转。</li>
-<li>作者进一步观察到，更低的留出流匹配损失和更小的 best-of-eight 动作误差也可能偏向闭环表现更弱的控制器。CALVIN 的三随机种子实验则提供了相反的边界案例：显式辅助模块在特定条件下确实改善控制，而且增益从序列中的第一个指令子任务便已出现；所给论文原文片段未披露该实验的具体成功率数值。</li>
+<li>在 LoRA 配置下，Dense VGGT 监督将留出演示上的机械臂状态探针 \(R^2\) 从 0.6983 提高到 0.7265，并把位置 RMSE 从 8.21 cm 降至 7.58 cm；但 372 个机械臂初态扰动 episode 的闭环成功率从 72.04% 降至 62.37%，下降 9.68 个百分点，95% CI 为 \([-14.78,-4.84]\)。</li>
+<li>上述两策略在 282 个初态上一致，在 90 个初态上结果相反：Dense 模型独赢 27 次，action-only 模型独赢 63 次。若按更好的机械臂位姿探针选择检查点，会净损失 36 次成功；同时，夹爪状态 \(R^2\) 从 0.8185 降至 0.7124，说明单看机械臂读出还遗漏了抓取所需的关键变量。</li>
+<li>该反例并非简单说明“辅助监督总是有害”：全量微调时，action-only 的初态扰动成功率为 69.89%，Dense 为 64.25%，而辅助损失退火版本达到 70.43%；但其全部 2,464 个 episode 的成功率为 87.26%，仍低于 action-only 的 88.51%。</li>
+<li>固定教师身份后，用训练期区域池化 Query 监督替代 Dense patch 匹配，在 VGGT、DINOv3 和 Track4World 上分别恢复了 3.77–5.11 个百分点的初态扰动成功率，表明监督接口本身足以改变结论；不过 Track4World 在其余六类扰动上的退化抵消了这部分恢复。</li>
+<li>由 14 种学习特征源和两个控制组构成的固定配方筛选显示，最大的闭环退化集中在机械臂初始状态扰动。更低的留出流匹配损失和更小的 best-of-eight 开环动作误差也可能偏好闭环更弱的控制器。</li>
+<li>CALVIN 的三随机种子实验给出了一个边界情形：显式辅助模块确实能改善控制，而且收益从第一条指令对应的子任务就已出现，并非仅由长任务链的存活效应累积；所给正文未披露该实验的具体成功率增量。</li>
 </ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
-<li>主要全量微调教师筛选使用单一训练种子 42，仅对关键锚点检查第二个种子；episode bootstrap 衡量的是固定权重下任务实例和初始状态的不确定性，不能替代完整的跨训练种子稳定性分析。</li>
-<li>教师统一经过 128 维 PCA whitening，并固定监督层、空间分辨率和主要损失权重。这有利于公平筛选，但结论只覆盖该固定配方保留的信息，不能证明某个教师在其最佳超参数或原始特征维度下仍会退化。</li>
-<li>Dense 到 Query 的变化同时涉及监督 token、目标分辨率、空间池化方式和梯度路径，因而 3.77–5.11 个百分点的恢复不能被唯一归因于“查询 token”本身。可进一步做逐因素消融：保持目标分辨率不变只改 token 接口，再分别改变池化与监督数量。</li>
-<li>论文主要证据来自仿真中的 LIBERO/LIBERO-Plus 和 CALVIN；尚无真机结果，也没有直接评测 π0、π0-FAST 或不同 OpenPI 实现，因此对其他机器人形态、相机标定误差、执行延迟和真实接触动力学的外推仍有风险。</li>
-<li>可以继续做的实验包括：同时探测机械臂、夹爪、物体关系和可恢复位移；按 RIS、相机、光照、背景、传感器噪声、物体布局和语言扰动分别设立闭环门槛；并用多随机种子、相同主机和成对 rollout 决定是否部署，而不是依赖单一表征或开环指标。</li>
-<li>显式辅助模块的正面证据目前只说明存在有效的边界条件。后续应在相同教师、相同参数预算下，对比训练期 Query、推理期外挂模块及二者组合，并报告第一子任务成功率、长序列平均完成长度和额外推理开销。</li>
+<li>LIBERO 主筛选主要使用单一训练种子；论文虽为关键锚点检查第二种子，并对冻结专家的两个关键对比使用三种子分析，但大部分区间衡量的是固定权重下 episode 或任务实例的不确定性，不能等同于训练随机性的置信区间。</li>
+<li>主结论依赖 π0.5、指定中间层、128 维 PCA 白化目标和固定监督配方。Query 相对 Dense 同时改变了监督位置、目标分辨率和受监督 token 数，因而不能把收益唯一归因于“区域池化”。</li>
+<li>结果对部署分布敏感：某个接口能改善机械臂初态扰动，却可能损害相机、光照、背景、传感器噪声、物体布局或语言扰动；单一平均分也可能掩盖相反方向的变化。</li>
+<li>线性探针只覆盖从留出演示中解码相对机械臂和夹爪状态，不能证明动作专家因果使用这些信息。可继续对中间条件做置零、反向、交换、随机打乱及时间延迟干预，并按抓取、运输、放置和失败恢复阶段报告闭环影响。</li>
+<li>对组合泛化可建立物体×目标×场景的交叉留出集，在同一初始场景中更换目标，并分别评估接触前接近、抓取后目标持续跟随和最终放置；这样能区分策略是在使用条件，还是依赖熟悉的物体—目标关联。</li>
+<li>对 G/A-F 接口应做 matched action-only、Dense 注入、训练期 Query 监督和推理期显式模块四组对照，并覆盖多类扰动，而不是只依据 G 的可预测性、辅助损失或开环动作误差选模型。</li>
 </ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
-<li>基础策略：官方 π0.5 LIBERO 检查点，由 PaliGemma 视觉语言骨干和条件流匹配动作专家组成。</li>
-<li>默认输入：前视图图像、腕部相机图像和自然语言指令；另有独立因子实验加入离散化本体状态 token。</li>
-<li>动作目标：以示范动作 chunk、高斯噪声和流时间构造线性插值，训练动作专家预测速度场；辅助模型使用流匹配损失与加权辅助损失之和。</li>
-<li>教师特征：离线冻结提取，重采样到 \(16\times16\) 网格，经 PCA whitening 压缩为 128 维；默认监督前视图第 12 个 hidden state 的 256 个视觉 patch token。</li>
-<li>Dense 默认辅助损失权重为 0.5；Relational 匹配有效空间位置之间的两两余弦相似度。</li>
-<li>Query 使用 16 个训练期可学习 token，在第 12 层预测 \(4\times4\) 区域池化目标；这些 token 在推理时删除。</li>
-<li>全量微调：10,000 step，batch size 32，AdamW；前 1,000 step warmup 至峰值学习率 \(5\times10^{-5}\)，随后余弦衰减至峰值的十分之一；辅助投影头使用 4 倍学习率；主要教师筛选种子为 42。</li>
-<li>LoRA：冻结预训练 PaliGemma 权重，在解码器注意力和 MLP 投影中插入 rank 32、scaling numerator 16 的适配器；动作专家保持全量可训练。</li>
-<li>冻结专家设定：视觉语言骨干与动作专家均冻结；几何适配器监督两路相机共 512 个 token，VGGT 损失权重为 0.06；默认训练 10,000 step、batch size 16，前 5,000 step warmup 至 \(5\times10^{-5}\)，之后保持恒定学习率。</li>
-<li>冻结专家离线诊断留出相同的 2% 示范 episode；latent-lookahead 预测 0.5 秒后的特征，对象分支使用 Grounding DINO 检测区域。</li>
-<li>LIBERO-Plus 完整评测集共 4,921 个 episode：Spatial 2,402 个、LIBERO-10 2,519 个；其中 RIS 743 个，其余六类扰动合计 4,178 个。</li>
-<li>教师筛选和接口对照评测全部 4,921 个 episode；额外训练干预使用分层抽取的 2,464 个 episode，其中 RIS 为 372 个。</li>
-<li>名义分布评测另含 1,000 次标准 LIBERO rollout，覆盖 20 个底层任务及每个任务的 50 个官方初始状态。</li>
-<li>所有 LIBERO-Plus rollout 使用 trial 0、环境种子 7；每次请求的动作噪声固定为种子 0。提示词会移除 episode 文件名泄漏的扰动元数据，同时保留预期的语言扰动。</li>
-<li>主要成对差异使用 2,000 次 episode bootstrap 构造 95% 百分位置信区间；三个确认性 RIS 接口对照使用双侧精确 McNemar 检验并做 Holm 校正，主要接口对照另做整任务 bootstrap。</li>
-<li>线性探针在 600 个示范 episode 上拟合岭回归，以五折交叉验证选择正则强度，并在 200 个留出 episode 上评测；目标是相对轨迹初始位姿的状态变化。</li>
-<li>CALVIN 使用三个匹配随机种子比较显式辅助模块；所给原文片段未披露任务数量、具体检查点和数值结果。</li>
+<li><strong>模型与输入</strong>：官方 π0.5 LIBERO 检查点；PaliGemma 视觉语言骨干加条件流匹配动作专家；默认输入为前视图、腕部相机图像和自然语言指令，另有加入离散本体状态 token 的析因实验。</li>
+<li><strong>教师与目标</strong>：教师包括 VGGT、DINOv3、V-JEPA 2、Track4World 等；冻结教师特征离线提取，面积重采样到 \(16\times16\) 网格，经 PCA 白化压缩为 128 维，默认监督第 12 层前视图视觉 token。</li>
+<li><strong>全量微调</strong>：10,000 步，batch size 32，AdamW；1,000 步 warmup 至峰值学习率 \(5\times10^{-5}\)，之后余弦衰减至峰值的十分之一；辅助投影头使用 4 倍学习率；主教师筛选训练种子为 42。</li>
+<li><strong>接口超参</strong>：Dense 默认辅助损失权重为 0.5；Query 使用 16 个训练期 token，预测 \(4\times4\) 区域池化目标；退火版本将权重从 0.5 余弦衰减至 0.05。</li>
+<li><strong>LoRA</strong>：冻结预训练 PaliGemma 权重，在解码器注意力和 MLP 投影中加入 rank-32、scaling numerator 16 的适配器，动作专家保持可训练。</li>
+<li><strong>冻结专家系列</strong>：视觉语言骨干和动作专家均冻结；显式几何适配器监督两个相机视图共 512 个 token，VGGT 损失权重为 0.06；默认训练 10,000 步、batch size 16，5,000 步 warmup 至 \(5\times10^{-5}\) 后保持恒定学习率。</li>
+<li><strong>LIBERO-Plus 全集</strong>：2,402 个 Spatial episode 加 2,519 个 LIBERO-10 episode，共 4,921 个；其中 Robot Initial States 为 743 个，Other-6 为 4,178 个，后者涵盖相机视角、光照、背景、传感器噪声、物体布局和语言指令扰动。</li>
+<li><strong>干预子集与标准集</strong>：额外训练干预使用分层抽取的 2,464 个 episode，其中含 372 个初态扰动 episode；另评测覆盖 20 个底层任务、50 个官方初始状态的 1,000 次标准 LIBERO rollout。</li>
+<li><strong>执行协议</strong>：LIBERO-Plus 使用 trial 0、环境种子 7，每次请求的确定性动作噪声种子为 0；所有策略对比在同一评测主机上成对执行，并使用清除文件名扰动元数据后的提示词。</li>
+<li><strong>统计协议</strong>：默认采用 2,000 次成对 episode bootstrap 计算 95% 百分位区间；主要接口对比另做整任务 bootstrap；三项教师内初态对比使用双侧精确 McNemar 检验并进行 Holm 校正。</li>
+<li><strong>探针协议</strong>：对第 12 层前视图特征做 \(4\times4\) 空间池化，在 600 个演示 episode 上拟合岭回归并用五折交叉验证选择正则项，再在 200 个留出 episode 上评测。</li>
+<li><strong>CALVIN</strong>：使用五条连续语言指令的链式执行协议并进行三随机种子比较；所给论文原文未披露具体检查点、episode 数和数值结果。</li>
 </ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
-<li>推荐这篇论文的原因不是它提出了一个更高成功率的新 π 系列模型，而是它用成对闭环实验拆解了 π0.5 研究中常见的模型选择误区：更好的视觉探针、更低的流匹配损失和更小的采样动作误差，都可能选择出更差的控制器。</li>
-<li>它还说明“教师好不好”不是完整问题：同一个 VGGT、DINOv3 或 Track4World 教师，仅改变监督进入 π0.5 的接口，就可能恢复初始状态鲁棒性；但这种恢复又可能被其他分布偏移上的损失抵消。</li>
+<li>这篇论文的价值不在于再提出一种“更强视觉表征”，而在于用 π0.5 的配对闭环实验说明：可解码性、辅助损失和开环动作误差都可能把模型选择引向更差的控制器。</li>
+<li>它还把教师身份、监督接口、适配方式和部署扰动拆开比较，指出“改用更强教师”并非唯一选项；同一教师仅改变监督入口，就可能在一种分布上恢复性能、在另一种分布上产生退化。</li>
 </ul>
-<h3 class="sub">与π系列的关系</h3>
+<h3 class="sub">与本项目关系</h3>
 <ul>
-<li>本文直接建立在 π0.5 及 π 系列的条件流匹配动作专家之上，并从官方 π0.5 LIBERO 检查点初始化；实验改变的是中间表征监督、训练时 Query token、LoRA 参数化或显式辅助分支，没有替换 π0.5 的动作 chunk、速度场积分和闭环重规划机制。</li>
-<li>对 π0.5 的核心警示是：表征信息“可被外部线性探针读取”，不等于该信息“被内部动作专家因果利用”。Dense 对共享视觉 token 的直接塑形，还可能破坏动作专家原本依赖的夹爪状态或其他隐含控制特征。</li>
-<li>论文没有直接训练或比较 π0、π0-FAST，也没有把 OpenPI 作为独立基线；因此不能据此声称 Query 监督在 π0-FAST 的离散动作表示或所有 OpenPI 复现中同样有效。</li>
-<li>OpenPI 与本文的关联主要是工程生态和可复现实验接口：若在 OpenPI 中复现，应保留官方 action-only 检查点、相同可训练参数和同主机成对 rollout，并把辅助教师及监督接口作为独立变量，而不是将本文数字当作 OpenPI 已验证结果。</li>
+<li>论文直接支持 Austin 已观察到的“把 G 喂给策略，不等于策略理解或使用 G”。更高的机械臂状态 \(R^2\) 与更低的位置误差仍对应更差的闭环初态恢复，因此 G/A-F 是否有信息、是否可由探针解码，都不能替代对动作结果的因果验证。</li>
+<li>对 OpenPI π0/π0.5 执行器尤其相关：论文研究的是 π0.5，并显示同一辅助信息通过 Dense、训练期 Query 或显式运行时模块进入策略时会产生不同结果。不过论文监督的是外部视觉教师表征，而非 Austin 的 A/F 交互几何，也没有直接验证物体×目标的未见组合，二者不能等同。</li>
+<li>论文覆盖初态恢复和多类视觉、语言扰动，但没有直接回答“抓住后是否持续跟随目标”“是否送到正确目标”或“训练数据是否覆盖放置失败”。这些仍需在 Austin 的物体—目标交叉留出和阶段化评测中单独验证。</li>
 </ul>
-<h3 class="sub">对Austin研究的启发</h3>
+<h3 class="sub">启发</h3>
 <ul>
-<li>在 OpenPI 执行器中把离线指标设为诊断信号而非部署门槛：每个候选检查点至少同时记录机械臂、夹爪和物体关系探针、流匹配损失、best-of-\(K\) 动作误差，以及按扰动类别拆分的闭环成功率。</li>
-<li>为引导场 \(G\) 或外部几何教师设计隔离接口：优先试验只能读取主前缀、不能被动作 token 反向关注、推理时可移除的训练期 Query；再与直接改写视觉 patch 的 Dense 版本做相同教师、相同训练预算的成对比较。</li>
-<li>单独建立初始状态恢复测试：从相同任务生成机械臂平移、旋转和夹爪状态扰动，记录首次纠偏方向、恢复所需步数、分歧 episode 的胜负计数，而不只报告总体成功率。</li>
-<li>对任何“相对 Dense 恢复”的结果，同时报告相对 action-only 的变化。本文显示改接口可以比 Dense 好，却仍未必超过无辅助监督的 π0.5；部署决策应以 action-only 为最终安全参照。</li>
-<li>若考虑运行时显式辅助模块，应增加失效保护和消融开关：分别评测正确区域、整图池化、空间错位区域以及辅助分支关闭时的控制，确认策略收益来自有效信息而不是额外容量或采样分布改变。</li>
-<li>所有关键结论应跨多个训练种子复现，并固定评测主机、环境种子、动作噪声和提示词清洗规则；否则少量主机数值差异也可能改变具体分歧 episode 的归因。</li>
+<li>为 G/A-F 建立与论文相同的 matched comparison：保持 π0/π0.5 检查点、可训练参数、动作损失、训练步数和随机种子一致，只改变 G 的注入接口，并至少比较 action-only、直接 token 注入、训练期 query 监督和推理期显式分支。</li>
+<li>把置零、反向、物体间交换、目标间交换和时间错位作为闭环干预，而非只测 G 的预测误差；若反向 G 仅像切换任务 ID，应进一步在同一物体、同一场景、不同目标方向的成对任务上检查动作轨迹是否连续随条件变化。</li>
+<li>将成功率按阶段拆分为 approach、contact、grasp、transport、place 和 recovery，并记录条件敏感性：例如抓取成功但送错目标、运输途中偏离目标、失败后不再重试。这样可定位 G/A-F 改善的是状态估计、接触技能还是目标持续跟随。</li>
+<li>构造物体×目标×场景的交叉覆盖矩阵，并留出未见组合；对同一初始图像配置多个目标，以削弱熟悉物体—目标关联。分别报告标称场景、机械臂初态扰动和其他视觉/语言扰动，避免某一分布上的提升掩盖其他分布退化。</li>
+<li>不用训练损失、G 可解码性或 best-of-\(K\) 开环动作误差决定最终检查点；优先使用同初态、同噪声、同主机的成对闭环 rollout，并同时报告独赢/独输 episode，检查平均成功率背后的具体反转。</li>
 </ul>
 <h3 class="sub">一句话总结</h3>
-<p>上海交通大学 Qihang Chen 等人以官方 π0.5 为对象证明，Dense-VGGT 虽将 LoRA 的机械臂探针 \(R^2\) 从 0.6983 提至 0.7265，却使 372 个初始状态扰动上的闭环成功率从 72.04% 降至 62.37%，说明“知道得更多”并不等于“控制得更好”。</p></div></details>
+<p>上海交通大学作者以 π0.5 的配对闭环实验表明，Dense VGGT 虽将 LoRA 模型的机械臂探针 \(R^2\) 从 0.6983 提升至 0.7265，却使 372 个初态扰动上的成功率从 72.04% 降至 62.37%，而改变监督接口可恢复部分性能，说明“表示更可解码”不能推出“机器人更会行动”。</p></div></details>
 <section id="paper-qa" class="qa-section" data-arxiv="2612.26909" data-title="Knowing Is Not Acting">
   <div class="qa-head">
     <h2 class="qa-title">🤖 AI 论文问答</h2>
