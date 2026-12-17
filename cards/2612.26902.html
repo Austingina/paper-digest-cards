@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>深读｜StreamRUA</title>
+<style>
+:root {
+  --bg: #ffffff;
+  --ink: #1a1a1a;
+  --muted: #6b6b6b;
+  --line: #e6e6e6;
+  --line-soft: #f0f0f0;
+  --chip: #f3f4f6;
+  --accent: #2563eb;
+  --accent-soft: #eff6ff;
+  --card-pad: 1.1rem;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: #f5f5f4;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.wrap {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1rem 0.75rem 2.5rem;
+}
+.card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+.header {
+  padding: 1.25rem var(--card-pad) 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.55rem;
+  align-items: center;
+  margin-bottom: 0.65rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--chip);
+  color: #374151;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.badge.topic { background: #eff6ff; color: #1d4ed8; }
+.badge.arxiv a { color: inherit; text-decoration: none; }
+.badge.arxiv a:hover { text-decoration: underline; }
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.links {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.65rem;
+  align-items: center;
+}
+.qa-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+.qa-jump:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  text-decoration: none;
+}
+.links .ext-link {
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.links .ext-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.section {
+  padding: 1rem var(--card-pad) 1.05rem;
+  border-bottom: 1px solid var(--line);
+}
+.section:last-child { border-bottom: none; }
+.section h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+.section h3.sub {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: #111;
+}
+.section ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.section li { margin: 0.28rem 0; }
+.section p { margin: 0.35rem 0; }
+.section code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--line-soft);
+  padding: 0.05em 0.35em;
+  border-radius: 4px;
+}
+.section a { color: var(--accent); }
+details.fold {
+  border-bottom: 1px solid var(--line);
+  background: #fafafa;
+}
+details.fold:last-child { border-bottom: none; }
+details.fold > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0.95rem var(--card-pad);
+  font-size: 1.02rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  user-select: none;
+}
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after {
+  content: "展开";
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.12rem 0.55rem;
+  background: #fff;
+}
+details.fold[open] > summary::after { content: "收起"; }
+details.fold .fold-body {
+  padding: 0 var(--card-pad) 1.05rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* Paper Architecture Figure & Walkthrough Box */
+.arch-figure-box {
+  margin: 0.75rem 0 1.05rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.arch-figure-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+.arch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.arch-zoom-link {
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.arch-zoom-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.arch-img-wrap {
+  display: block;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  overflow: hidden;
+}
+.arch-img-wrap img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 4px;
+}
+.arch-walkthrough {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  background: #f8fafc;
+  border-left: 3px solid #2563eb;
+}
+.arch-walk-head {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e3a8a;
+  margin-bottom: 0.4rem;
+}
+.arch-walk-body ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.arch-walk-body li {
+  margin: 0.32rem 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.arch-walk-body p {
+  margin: 0.32rem 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.arch-cap-fold {
+  margin-top: 0.55rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.arch-cap-fold > summary {
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  color: #64748b;
+}
+.arch-cap-text {
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.65rem;
+  background: #f1f5f9;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+/* AI Paper Q&A Section */
+.qa-section {
+  padding: 1.15rem var(--card-pad) 1.25rem;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+}
+.qa-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  margin-bottom: 0.55rem;
+}
+.qa-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 720;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.qa-model-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.qa-paper-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #dbeafe;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 0.7rem;
+  max-width: 100%;
+  word-break: break-word;
+}
+.qa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.8rem;
+}
+.qa-chip {
+  appearance: none;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  border-radius: 999px;
+  padding: 0.28rem 0.7rem;
+  font-size: 12.5px;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+}
+.qa-chip:hover {
+  border-color: #2563eb;
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+.qa-messages {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 0.75rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 0.7rem;
+}
+.qa-msg {
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.qa-msg.assistant {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  align-self: flex-start;
+  width: 100%;
+}
+.qa-msg.user {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  align-self: flex-end;
+  max-width: 90%;
+}
+.qa-msg .qa-role {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+.qa-msg p { margin: 0.35rem 0; }
+.qa-msg p:first-child { margin-top: 0; }
+.qa-msg p:last-child { margin-bottom: 0; }
+.qa-msg ul, .qa-msg ol { margin: 0.35rem 0; padding-left: 1.2rem; }
+.qa-msg li { margin: 0.2rem 0; }
+.qa-msg h3, .qa-msg h4 { margin: 0.55rem 0 0.25rem; font-size: 0.95rem; }
+.qa-msg code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  background: #f1f5f9;
+  padding: 0.08em 0.35em;
+  border-radius: 4px;
+}
+.qa-msg pre {
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 12.5px;
+  margin: 0.45rem 0;
+}
+.qa-msg pre code { background: none; color: inherit; padding: 0; }
+.qa-msg table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5rem 0;
+  font-size: 13px;
+}
+.qa-msg th, .qa-msg td {
+  border: 1px solid #cbd5e1;
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+}
+.qa-msg th { background: #f1f5f9; font-weight: 600; }
+.qa-think-box {
+  margin-bottom: 0.45rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  padding: 0.3rem 0.55rem;
+  font-size: 12.5px;
+  color: #64748b;
+}
+.qa-think-box summary {
+  cursor: pointer;
+  font-weight: 600;
+  user-select: none;
+}
+.qa-think-content {
+  margin-top: 0.35rem;
+  white-space: pre-wrap;
+}
+.qa-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.qa-textarea {
+  width: 100%;
+  min-height: 3.4rem;
+  max-height: 9rem;
+  resize: vertical;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: #fff;
+}
+.qa-textarea:focus {
+  outline: 2px solid #bfdbfe;
+  border-color: #2563eb;
+}
+.qa-Controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.qa-opts {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.qa-opts label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+  user-select: none;
+}
+.qa-send-btn {
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 0.42rem 1rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.qa-send-btn:hover { background: #1d4ed8; }
+.qa-send-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+.footer-note {
+  margin-top: 0.85rem;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (min-width: 640px) {
+  body { font-size: 15.5px; }
+  h1 { font-size: 1.35rem; }
+  .wrap { padding-top: 1.5rem; }
+}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false},{left:'\\(',right:'\\)',display:false},{left:'\\[',right:'\\]',display:true}],throwOnError:false});"></script>
+</head>
+<body>
+<div class="wrap">
+<article class="card">
+<header class="header">
+<div class="meta"><span class="badge topic">π 系列</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.26902" rel="noopener noreferrer" target="_blank">arXiv 2612.26902</a></span><span class="badge">深读</span></div>
+<h1>深读｜StreamRUA</h1>
+<div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2612.26902" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
+</header>
+<section class="section"><h2>问题</h2><ul>
+<li>现有 Robot-Use Agent（RUA）通常采用半双工、整段生成：机器人必须等完整脚本或 JSON 动作队列生成完毕才开始执行；即使 FlashRUA 用队列摊薄规划开销，仍会阻塞到完整载荷返回。</li>
+<li>机器人执行与语言生成存在“时间尺度反转”：多行命令可在约 0.2–0.3 s 内生成完，但首行物理动作需要 1.5–3.5 s；后续命令真正提交给控制器时，物体可能已移动、抓取可能已滑脱，或者人类已经改变指令。</li>
+<li>桌面 Computer-Use Agent 的逐行流式执行不能直接移植到机器人：机械臂自遮挡会干扰像素变化监控，而高处释放物体属于不可逆动作，仅靠生成端约束不足以保证安全。</li>
+<li>本文研究的是无需特权仿真状态、无需重训练策略、运行于未修改 OSC_POSE 控制器之上的闭环流式运行时；主要实验覆盖动态扰动测试、LIBERO/LIBERO-PRO 与 RoboSuite 1.5，所给原文未披露真机评测。</li>
+<li>作者目标是在保留通用 VLM 零样本任务推理能力的同时，把规划生成与机器人执行重叠起来，并让已排队动作在环境变化、执行故障和人工覆盖下仍可被重新绑定、拒绝或抢占。</li>
+</ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
+  <div class="arch-figure-bar">
+    <span class="arch-badge">📐 论文原版模型结构图（Figure 1）</span>
+    <a href="/assets/figures/2612.26902.png" target="_blank" rel="noopener" class="arch-zoom-link" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2612.26902.png'">🔍 点击放大查看高清原图 ↗</a>
+  </div>
+  <a href="/assets/figures/2612.26902.png" target="_blank" rel="noopener" class="arch-img-wrap" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2612.26902.png'">
+    <img src="/assets/figures/2612.26902.png" onerror="this.onerror=null;this.src='../assets/figures/2612.26902.png'" alt="StreamRUA Figure 1 模型结构图" loading="lazy">
+  </a>
+  <div class="arch-walkthrough"><div class="arch-walk-head">🧭 模型结构图逐模块详解（AI 精读）</div><div class="arch-walk-body"><ul>
+<li><strong>多模态感知与场景缓存</strong>：20 Hz 双相机 RGB 流与本体感觉状态组成环形缓冲区；SAM3 按事件或周期刷新 RGB-D Scene Table，并以 <code>o&lt;id&gt;:&lt;inc&gt;</code> 标记对象身份及版本，为后续动作提供可查询的几何证据。</li>
+<li><strong>指令提交与安全门控</strong>：流式策略逐行生成 DSL 指令；每个 newline 在提交时依次通过 Evidence Admission 与确定性 Safety Gating，验证感知证据、参数及安全约束，仅合格动作进入唯一执行权限通道。</li>
+<li><strong>双执行通道</strong>：Lane A 执行 7D/6D <code>OSC_POSE</code> 几何原语，并以 20 Hz 轮询 Scene Table；Lane B 在 LIBERO 上执行每 5 步可中断的 $\pi_{0.5}$ 技能块。RoboSuite 则完全采用 Lane A，避免并行控制权冲突。</li>
+<li><strong>抢占、撤销与时序审计</strong>：watchdog 在人工接管、本体感觉故障或扫描发现位移 $&gt;6\,\mathrm{cm}$ 时撤销 epoch $e$，通过 SSE <code>aclose()</code> 终止流并清空队列；Six Per-Action Clocks 为每条 DSL 指令记录六类动作时钟，实现延迟分解与全过程追踪。</li>
+</ul></div></div>
+  <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 1 Caption）</summary><div class="arch-cap-text">StreamRUA architecture and preemption dataflow. A 20\,Hz dual-camera RGB + proprioception ring pairs with an event-/period-refreshed SAM3 RGB-D Scene Table (\texttt{o&lt;id&gt;:&lt;inc&gt;}). Each streamed DSL newline passes through commit-time Evidence Admission and deterministic Safety Gating before reaching the single execution authority: Lane~A (7D/6D \texttt{OSC\_POSE} geometric primitives polling the cached Scene Table at 20\,Hz) or Lane~B (5-step chunk-interruptible $\pi_{0.5}$ skills on \textsc{LIBERO}; \textsc{RoboSuite} runs purely on Lane~A). The watchdog revokes epoch $e$ on human overrides, proprioceptive faults, or scan-reported shifts ($&gt;6$\,cm) via SSE \texttt{aclose()} and queue flush, while Six Per-Action Clocks log every line.</div></details>
+</div>
+<ul>
+<li>整体 pipeline 为：双相机 RGB、RGB-D 场景表与本体状态输入 → VLM 通过 SSE 逐 token 生成逐行 DSL → LineParser 在收到换行符后立即入队 → 提交时证据审查与安全门控 → 单一执行器将命令路由到几何控制 Lane A 或 VLA 技能 Lane B。</li>
+<li>每条会改变物理状态的命令都绑定规划 epoch 和规划时的 Scene Table，形成 Per-Line 3D Evidence Contract；动作真正交给执行器前，再以实时场景表和本体状态检查目标可见性、对象 incarnation、观测年龄及三维位移。</li>
+<li>对仍在容差内的局部漂移，系统不重新唤醒 VLM，而是从最新三维对象轨迹即时重算位姿；pregrasp/grasp 执行期间还以 20 Hz 轮询缓存场景表并更新活动 waypoint，实现静默 JIT pose re-binding。</li>
+<li>对目标缺失、incarnation 改变、位移超过允许范围、本体反射故障或人工新指令，系统撤销当前 epoch，设置取消事件、清空队列，并通过 <code>aclose()</code> 关闭仍在生成的 SSE 流；几何动作可逐 tick 中断，π0.5 技能则以 5 步动作块为抢占边界。</li>
+<li><code>open</code> 在提交前经过不可逆动作门控：若末端执行器离支撑面过高或横向距离过大，系统拒绝释放、保持抓取状态并要求后续规划先下降到支撑位置。</li>
+<li>StreamRUA 没有训练新的 VLA，也没有修改 OSC_POSE：它继承 FlashRUA 的 RGB-D 感知、本体反射、抓取偏心跟踪和冻结 π0.5 接口，并吸收 Freefall 的逐行 SSE 分发与 Six-Clock 日志；新增部分主要是提交时三维有效性检查、静默重绑定、流级抢占和释放门控。</li>
+</ul></section><section class="section"><h2>实验与结果</h2><ul>
+<li>在关闭 thinking 的 post-scan 测量口径下，StreamRUA 的 Time-to-First-Motion 为 290.9 ms，说明机器人不必等待整份计划生成完成即可启动首个动作。</li>
+<li>在 paced 20 Hz 漂移测试中，漂移导致的失效次数由 22 次降至 0 次；该结果直接支持提交时重绑定与执行中轮询能够避免陈旧队列失效。</li>
+<li>在同一 paced 协议下，人工指令覆盖延迟从 8.09 s 降至 0.41 s，表明关闭进行中的 SSE、撤销 epoch 和抢占活动动作比等待原队列耗尽更及时。</li>
+<li>在 80 项 LIBERO-PRO 任务上成功率为 63.8%，报告的平均时长为 25.7 s；在 40 项标准 LIBERO 任务上成功率为 62.5%。</li>
+<li>在 25 项 RoboSuite 1.5 任务上成功率为 92.0%；该组实验完全关闭 π0.5 技能通道，仅使用 Lane A，因此可以证明运行时不依赖 VLA 通道才能工作，但不能据此比较不同 π 系列策略的能力。</li>
+<li>所给原文节选没有包含完整结果表、逐任务方差、重复试验次数及全部消融数字，因此无法核对这些提升分别由流式分发、JIT 重绑定、抢占、Adaptive Thinking 或插件中的哪一项贡献。</li>
+</ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
+<li>证据主要来自受控动态测试和两个仿真体系；所给原文未报告真机实验，因此机械臂通信延迟、深度噪声、网络抖动、真实遮挡和接触不确定性下的外推仍未被验证。</li>
+<li>Scene Table 依赖事件或周期触发的 SAM3 RGB-D 扫描；控制器虽以 20 Hz 轮询缓存表，但缓存轮询本身不会产生新三维观测。若扫描延迟或漏检，静默重绑定可能仍基于过时轨迹。</li>
+<li>释放门控使用末端执行器到支撑面的启发式距离，没有显式估计被抓物体底面或将抓取偏心完整纳入释放几何；作者也指出该规则假设物体较紧凑且采用顶部抓取，对长物体、侧抓和柔性物体未必可靠。</li>
+<li>π0.5 技能内部的夹爪动作只进行逐步数值有限性与工作空间检查，不经过 DSL <code>open</code> 的同等级支撑面门控；可继续做的实验是将释放契约下沉到 OpenPI/π0.5 执行器，对每个动作块统一检查持物、支撑和接触条件。</li>
+<li>可在真机上分别注入目标平移、抓取滑移、相机遮挡、SSE 网络延迟和人工覆盖，报告误抢占率、漏抢占率、恢复成功率及端到端任务时间，而不只报告成功率和首次运动延迟。</li>
+<li>应补充固定规划器与固定随机种子的逐项消融：整段队列、仅逐行流式、加提交时审查、再加静默重绑定、再加流级抢占和释放门控，以区分低延迟与高鲁棒性分别来自哪些模块。</li>
+</ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
+<li>平台与任务：80 项 LIBERO-PRO、40 项标准 LIBERO，以及 25 项 RoboSuite 1.5 跨仿真器任务；另有 paced 20 Hz 漂移和人工覆盖测试。</li>
+<li>控制接口：未修改的 OSC_POSE；Lane A 使用 7D 双指夹爪或 6D 无夹爪几何原语，Lane B 使用 π0.5 技能。</li>
+<li>传感与状态：双相机 RGB、RGB-D、20 Hz 本体状态；SAM3 构建带持久 ID 与 incarnation 的三维 Scene Table，不使用特权仿真状态。</li>
+<li>LIBERO/LIBERO-PRO：启用冻结的 π0.5 服务端；π0.5 接收 RGB、proprioception 与文本子目标，不直接接收三维 XYZ；动作以 5 步块执行和检查，可在块边界抢占。</li>
+<li>RoboSuite 1.5：<code>enable_skill_lane=False</code>，完全关闭 π0.5 Lane B，仅运行几何 Lane A。</li>
+<li>DSL 每轮最多接收 6 条命令；<code>skill</code> 步数允许范围为 10–180，默认 60。</li>
+<li>对象关联：同标签三维距离不超过 14.0 cm；跨标签关联要求横向距离不超过 4.5 cm、竖直差小于 3.2 cm；连续扫描跳变超过 6.0 cm 时增加 incarnation。</li>
+<li>提交时重绑定阈值：<code>grasp</code> 为 3.5 cm，<code>preplace/support</code> 为 5.5 cm，<code>pregrasp/handle</code> 及带引用的 <code>skill</code> 为 6.0 cm；证据年龄上限为 120 s。</li>
+<li>Watchdog 周期为 50 ms；<code>proprio_slip</code> 要求持物夹爪宽度小于 2.8 mm 持续 3 tick，<code>proprio_stall</code> 要求运动小于 0.5 mm、距目标超过 2.5 cm 并持续 10 tick。</li>
+<li>释放门控：末端执行器高于支撑面超过 8.5 cm，或横向偏离超过 14.0 cm 时拒绝 <code>open</code> 并保持抓取。</li>
+<li>主实验关闭可选 VLM 风险调用（<code>enable_vlm_risk=False</code>），可选快速 VLM ROI decider 也以 no-op <code>LocalDecider</code> 禁用。</li>
+<li>所给节选未披露具体通用 VLM 检查点、π0.5 检查点版本、GPU/服务器硬件、每项任务重复次数、随机种子和置信区间。</li>
+</ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
+<li>推荐这篇的原因不在于它提出了新的 π 模型，而在于它处理了 π0.5 等动作策略接入 agent runtime 后容易被忽视的系统问题：规划流、动作队列与物理世界处在不同时间尺度，动作在生成时合理并不意味着提交时仍然有效。</li>
+<li>它给出了一个相对清晰的“策略外闭环”设计：无需更新策略权重，即可在执行器入口增加证据版本、重绑定、抢占和不可逆动作门控，适合作为 OpenPI 部署层的参考架构。</li>
+</ul>
+<h3 class="sub">与π系列的关系</h3>
+<ul>
+<li>StreamRUA 不是 π0、π0-FAST 或 π0.5 的新版本，也没有训练新的 VLA；它直接继承 FlashRUA 的冻结 π0.5 接口，将 π0.5 作为 LIBERO 中可选的 Lane B 技能通道。</li>
+<li>π0.5 只接收 RGB、proprioception 和文本化 canonical sub-goal，不接收证据契约中的三维目标坐标；三维证据主要用于技能提交前的陈旧性检查，以及技能结束后的 <code>held_ref</code> 标记。</li>
+<li>StreamRUA 没有修改 π0.5 权重或内部推理，而是在外部把其动作切成 5 步可中断块；如果 HTTP 技能调用已经发出，抢占仍需等待当前调用返回，因此并非逐控制步的硬实时中断。</li>
+<li>RoboSuite 结果不使用 π0.5，说明 StreamRUA 的核心贡献是模型无关的运行时层，而不是 π0.5 性能提升。</li>
+<li>所给原文没有报告与 π0、π0-FAST 的直接实验，也未说明采用 OpenPI 代码库或对 OpenPI 作出代码贡献；不能把本文数字解释为 π 系列模型之间的横向比较。</li>
+</ul>
+<h3 class="sub">对Austin研究的启发</h3>
+<ul>
+<li>在 OpenPI 执行器前增加统一的 commit 接口：每个动作块携带 <code>epoch</code>、对象 ID/incarnation、观测时间和允许漂移范围；只有在提交时重新核验通过，动作才能进入底层控制器。</li>
+<li>将“条件遵循”从提示词要求变成执行器约束：若引导场 \(G\)、目标轨迹或支撑关系在动作提交时已经变化，执行器应选择重投影、拒绝或撤销 epoch，而不是继续消费旧动作块。</li>
+<li>对 π0.5/OpenPI 做分层抢占评测：分别测量 token 流关闭、服务端推理取消、动作块停止和机器人实际停止的延迟，避免只用“收到人工指令到开始重规划”的单一时间掩盖各层阻塞。</li>
+<li>把 <code>open</code>、向下接触、快速横移等不可逆或高风险动作定义为显式 action contract，并将门控下沉到策略内部夹爪命令，而不仅覆盖外层 DSL。</li>
+<li>增加“漂移但无需重规划”的闭环指标：统计静默重绑定次数、重绑定后成功率、误重绑定率和节省的 planner wakeup 数，从而判断运行时是在真正恢复，还是仅把失败推迟到后续步骤。</li>
+<li>复现实验时应固定同一个 π0.5/OpenPI 检查点，对比整块执行、5 步分块、逐步抢占以及带证据契约的分块执行，分别报告任务成功率、平均完成时间和人工覆盖停止延迟。</li>
+</ul>
+<h3 class="sub">一句话总结</h3>
+<p>StreamRUA 由上海交通大学计算机学院与中关村学院团队提出，以不重训的逐行 SSE、提交时三维证据契约和双通道抢占运行时接入冻结 π0.5，将首次运动延迟做到 290.9 ms、20 Hz 漂移失效从 22 次降至 0，并在 LIBERO-PRO、标准 LIBERO和 RoboSuite 1.5 上分别取得 63.8%、62.5% 和 92.0% 成功率。</p></div></details>
+<section id="paper-qa" class="qa-section" data-arxiv="2612.26902" data-title="StreamRUA">
+  <div class="qa-head">
+    <h2 class="qa-title">🤖 AI 论文问答</h2>
+    <span class="qa-model-badge">AI</span>
+  </div>
+  <div class="qa-paper-pill">📌 默认选中本篇：2612.26902 · StreamRUA</div>
+  <div class="qa-chips">
+    <button type="button" class="qa-chip" data-q="这篇论文的核心创新和解决的痛点是什么？">这篇论文的核心创新和解决的痛点是什么？</button>
+    <button type="button" class="qa-chip" data-q="请详细讲讲它的方法模块和公式原理">请详细讲讲它的方法模块和公式原理</button>
+    <button type="button" class="qa-chip" data-q="实验是怎么设计的，关键结果提升了多少？">实验是怎么设计的，关键结果提升了多少？</button>
+    <button type="button" class="qa-chip" data-q="跟 π0 / π0.5 等主流 VLA 相比有什么异同或启发？">跟 π0 / π0.5 等主流 VLA 相比有什么异同或启发？</button>
+  </div>
+  <div class="qa-messages" id="qa-messages">
+    <div class="qa-msg assistant">
+      <div class="qa-role">AI 论文助读</div>
+      <div class="qa-body">已默认选中本篇论文<strong>《StreamRUA》</strong>（arXiv: 2612.26902）并加载全文深读上下文。可点击上方快捷问题或直接输入提问，我将基于本篇论文为你解答。</div>
+    </div>
+  </div>
+  <div class="qa-input-row">
+    <textarea id="qa-input" class="qa-textarea" rows="2" placeholder="围绕本篇论文提问（Enter 发送，Shift+Enter 换行）…"></textarea>
+    <div class="qa-Controls">
+      <div class="qa-opts">
+        <label><input type="checkbox" id="qa-think"> 深度思考</label>
+        <span id="qa-status">基于本篇深读与原文回答</span>
+      </div>
+      <button type="button" id="qa-send" class="qa-send-btn">提问</button>
+    </div>
+  </div>
+</section>
+</article>
+<footer class="foot"><p class="footer-note">论文深读卡片 · 主栏始终展开 · 实验设置 / AI导读可折叠 · 内置 AI 问答</p></footer>
+</div>
+<script>
+(function(){
+  const sec = document.getElementById('paper-qa');
+  if (!sec) return;
+  const arxivId = sec.getAttribute('data-arxiv') || '';
+  const paperTitle = sec.getAttribute('data-title') || document.title || '';
+  const msgBox = document.getElementById('qa-messages');
+  const inputEl = document.getElementById('qa-input');
+  const sendBtn = document.getElementById('qa-send');
+  const thinkChk = document.getElementById('qa-think');
+  const statusEl = document.getElementById('qa-status');
+
+  const API_URL = (location.hostname === '177.2.190.33' || location.hostname === '100.101.204.97')
+    ? '/api/paper-qa'
+    : 'http://177.2.190.33/api/paper-qa';
+
+  const KATEX_OPTS = {
+    delimiters: [
+      {left: '$$', right: '$$', display: true},
+      {left: '$', right: '$', display: false},
+      {left: '\\(', right: '\\)', display: false},
+      {left: '\\[', right: '\\]', display: true}
+    ],
+    throwOnError: false
+  };
+
+  function getCardContext() {
+    const clone = document.querySelector('.card') ? document.querySelector('.card').cloneNode(true) : document.body.cloneNode(true);
+    const qa = clone.querySelector('#paper-qa');
+    if (qa) qa.remove();
+    clone.querySelectorAll('script, style').forEach(el => el.remove());
+    return (clone.innerText || clone.textContent || '').trim().slice(0, 16000);
+  }
+
+  function escHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function renderMdWithMath(raw) {
+    if (!raw) return '';
+    const mathList = [];
+    const stash = (m) => {
+      const idx = mathList.length;
+      mathList.push(escHtml(m));
+      return '@@MATH_' + idx + '@@';
+    };
+    let s = String(raw)
+      .replace(/\$\$[\s\S]+?\$\$/g, stash)
+      .replace(/\\\[[\s\S]+?\\\]/g, stash)
+      .replace(/\$[^$\n]+?\$/g, stash)
+      .replace(/\\\([\s\S]+?\\\)/g, stash);
+
+    const codeList = [];
+    s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = codeList.length;
+      codeList.push('<pre><code>' + escHtml(code.replace(/\n$/, '')) + '</code></pre>');
+      return '@@CODE_' + idx + '@@';
+    });
+
+    s = escHtml(s);
+    s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+
+    const lines = s.split('\n');
+    const out = [];
+    let inUl = false;
+    let inTable = false;
+
+    const closeLists = () => {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (inTable) { out.push('</tbody></table>'); inTable = false; }
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const trim = ln.trim();
+      if (!trim) {
+        closeLists();
+        continue;
+      }
+      if (/^@@CODE_\d+@@$/.test(trim)) {
+        closeLists();
+        out.push(trim);
+        continue;
+      }
+      if (trim.startsWith('|') && trim.endsWith('|') && trim.split('|').length > 3) {
+        if (inUl) { out.push('</ul>'); inUl = false; }
+        const cells = trim.slice(1, -1).split('|').map(c => c.trim());
+        if (cells.every(c => /^[:\-]+$/.test(c))) {
+          continue;
+        }
+        if (!inTable) {
+          out.push('<table><thead><tr>' + cells.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>');
+          inTable = true;
+        } else {
+          out.push('<tr>' + cells.map(c => '<td>' + c + '</td>').join('') + '</tr>');
+        }
+        continue;
+      } else if (inTable) {
+        out.push('</tbody></table>');
+        inTable = false;
+      }
+      const hm = trim.match(/^(#{1,4})\s+(.*)/);
+      if (hm) {
+        closeLists();
+        out.push('<h4>' + hm[2] + '</h4>');
+        continue;
+      }
+      const lm = trim.match(/^(?:[-*•]|\d+\.)\s+(.*)/);
+      if (lm) {
+        if (!inUl) { out.push('<ul>'); inUl = true; }
+        out.push('<li>' + lm[1] + '</li>');
+        continue;
+      }
+      closeLists();
+      out.push('<p>' + trim + '</p>');
+    }
+    closeLists();
+
+    let html = out.join('\n');
+    codeList.forEach((c, idx) => {
+      html = html.replace('@@CODE_' + idx + '@@', () => c);
+    });
+    mathList.forEach((m, idx) => {
+      html = html.replace('@@MATH_' + idx + '@@', () => m);
+    });
+    return html;
+  }
+
+  function typesetEl(el) {
+    if (window.renderMathInElement && el) {
+      try { window.renderMathInElement(el, KATEX_OPTS); } catch (e) {}
+    }
+  }
+
+  const history = [];
+  let busy = false;
+
+  function appendMsg(role, label, initialHtml) {
+    const wrap = document.createElement('div');
+    wrap.className = 'qa-msg ' + role;
+    const roleDiv = document.createElement('div');
+    roleDiv.className = 'qa-role';
+    roleDiv.textContent = label;
+    const bodyDiv = document.createElement('div');
+    bodyDiv.className = 'qa-body';
+    bodyDiv.innerHTML = initialHtml || '';
+    wrap.appendChild(roleDiv);
+    wrap.appendChild(bodyDiv);
+    msgBox.appendChild(wrap);
+    msgBox.scrollTop = msgBox.scrollHeight;
+    return { wrap, bodyDiv };
+  }
+
+  async function askQuestion(questionText) {
+    const q = (questionText || inputEl.value || '').trim();
+    if (!q || busy) return;
+    busy = true;
+    sendBtn.disabled = true;
+    inputEl.value = '';
+
+    const userBubble = appendMsg('user', '你', '<p>' + escHtml(q) + '</p>');
+    typesetEl(userBubble.bodyDiv);
+    history.push({ role: 'user', content: q });
+
+    const enableThinking = !!(thinkChk && thinkChk.checked);
+    const botBubble = appendMsg('assistant', 'AI', '<p style="color:#64748b">正在基于本篇论文思考回答…</p>');
+    statusEl.textContent = 'AI 正在回答…';
+
+    try {
+      const resp = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          arxiv_id: arxivId,
+          title: paperTitle,
+          context: getCardContext(),
+          messages: history.slice(-8),
+          enable_thinking: enableThinking,
+          stream: true
+        })
+      });
+
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error('HTTP ' + resp.status + ': ' + errText.slice(0, 200));
+      }
+
+      const ctype = resp.headers.get('content-type') || '';
+      if (ctype.includes('text/event-stream') && resp.body) {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buf = '';
+        let answerAcc = '';
+        let reasonAcc = '';
+        let lastRender = 0;
+
+        const renderNow = (force) => {
+          const now = Date.now();
+          if (!force && now - lastRender < 120) return;
+          lastRender = now;
+          let html = '';
+          if (reasonAcc) {
+            html += '<details class="qa-think-box"' + (answerAcc ? '' : ' open') + '><summary>💭 思考过程</summary><div class="qa-think-content">' + escHtml(reasonAcc) + '</div></details>';
+          }
+          const cleanedAns = answerAcc.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+          html += renderMdWithMath(cleanedAns || (reasonAcc ? '' : '…'));
+          botBubble.bodyDiv.innerHTML = html;
+          typesetEl(botBubble.bodyDiv);
+          msgBox.scrollTop = msgBox.scrollHeight;
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop() || '';
+          for (const part of parts) {
+            for (const line of part.split('\n')) {
+              const t = line.trim();
+              if (!t.startsWith('data:')) continue;
+              const d = t.slice(5).trim();
+              if (d === '[DONE]') continue;
+              try {
+                const pkt = JSON.parse(d);
+                if (pkt.error) throw new Error(pkt.error);
+                if (pkt.delta) answerAcc += pkt.delta;
+                if (pkt.reasoning_delta) reasonAcc += pkt.reasoning_delta;
+                renderNow(false);
+              } catch (e) {
+                if (e.message && !e.message.includes('JSON')) throw e;
+              }
+            }
+          }
+        }
+        renderNow(true);
+        const finalAns = answerAcc.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        if (finalAns) {
+          history.push({ role: 'assistant', content: finalAns });
+        }
+      } else {
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || '请求失败');
+        let html = '';
+        if (data.reasoning) {
+          html += '<details class="qa-think-box"><summary>💭 思考过程</summary><div class="qa-think-content">' + escHtml(data.reasoning) + '</div></details>';
+        }
+        html += renderMdWithMath(data.answer || '');
+        botBubble.bodyDiv.innerHTML = html;
+        typesetEl(botBubble.bodyDiv);
+        if (data.answer) {
+          history.push({ role: 'assistant', content: data.answer });
+        }
+      }
+      statusEl.textContent = '回答完成 · 基于本篇论文';
+    } catch (err) {
+      const isHttpsMixed = location.protocol === 'https:' && API_URL.startsWith('http://');
+      const jpCardUrl = 'http://177.2.190.33/cards/' + encodeURIComponent(arxivId) + '.html#paper-qa';
+      botBubble.bodyDiv.innerHTML = '<p style="color:#dc2626">调用 AI 失败：' + escHtml(err.message || String(err)) + '</p>' +
+        (isHttpsMixed ? '<p style="font-size:12.5px">提示：当前页面为 HTTPS，浏览器可能拦截对 HTTP 问答接口的直接请求。请访问 <a href="' + jpCardUrl + '">JP 节点卡片页 (' + jpCardUrl + ')</a> 直接提问。</p>' : '');
+      statusEl.textContent = '请求出错，请重试';
+    } finally {
+      busy = false;
+      sendBtn.disabled = false;
+      msgBox.scrollTop = msgBox.scrollHeight;
+    }
+  }
+
+  sendBtn.addEventListener('click', () => askQuestion());
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      askQuestion();
+    }
+  });
+  sec.querySelectorAll('.qa-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const q = btn.getAttribute('data-q') || btn.textContent;
+      askQuestion(q);
+    });
+  });
+})();
+</script>
+</body>
+</html>
