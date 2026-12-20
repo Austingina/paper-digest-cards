@@ -518,16 +518,15 @@ details.fold .fold-body {
 <div class="wrap">
 <article class="card">
 <header class="header">
-<div class="meta"><span class="badge topic">π 系列</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.27334" rel="noopener noreferrer" target="_blank">arXiv 2612.27334</a></span><span class="badge">深读</span></div>
+<div class="meta"><span class="badge topic">交互表示与组合泛化</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.27334" rel="noopener noreferrer" target="_blank">arXiv 2612.27334</a></span><span class="badge">深读</span></div>
 <h1>深读｜ToyBlocks</h1>
 <div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2612.27334" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
 </header>
 <section class="section"><h2>问题</h2><ul>
-<li>机器人基础模型的泛化证据常互相矛盾：真机评测往往同时改变相机视角、物体布局、光照和任务结构，失败后难以判断问题来自训练分布、模型能力还是评测扰动。</li>
-<li>LIBERO、RLBench 等仿真套件虽可复现，但通常只有少量固定演示，数据生成方式和训练分布不易控制，也较难研究需要多技能组合、主动搜索或物体重定向的长时程任务。</li>
-<li>对分层机器人策略，只看最终成功率无法区分高层规划器与低层控制器各自造成了多少失败；现有评测也缺少可自动计算的部分进度指标。</li>
-<li>本文在仿真中构建接触丰富、非抓取式方块操作任务，并补充 Franka FR3 真机零样本迁移；策略通过观测闭环执行，但所给原文未完整披露各实验的动作频率、历史窗口及所有模型权重冻结情况。</li>
-<li>作者目标是用统一、可控的符号任务规范贯通自动数据生成、策略训练与细粒度评测，从而规模化研究 VLA 泛化、分层策略归因、世界模型数据增强及 sim-to-real。</li>
+<li>机器人基础模型的泛化证据往往难以归因：真机评测通常同时改变相机、物体布局与任务结构，而多数大模型不公开训练数据，因此无法区分失败究竟来自训练覆盖、模型外推能力还是评测扰动。</li>
+<li>LIBERO、RLBench 等仿真套件虽可复现，但通常只有少量固定示范，数据生成过程与训练分布不易控制，也缺少对长时程技能组合、部分进展和分层策略故障来源的系统诊断。</li>
+<li>论文聚焦仿真中的接触丰富、非抓取式积木操作，同时验证纯仿真训练策略到 Franka FR3 真机的零样本迁移；既覆盖端到端 VLA，也覆盖“高层规划器＋低层技能控制器”的闭环分层策略。</li>
+<li>作者目标是建立一套从符号任务定义、自动示范生成、策略训练到谓词评测均由同一规范驱动的框架，从而可扩展地产生数据、精确留出任务子空间，并控制变量地研究泛化与失败归因。</li>
 </ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
   <div class="arch-figure-bar">
     <span class="arch-badge">📐 论文原版模型结构图（Figure 12）</span>
@@ -545,59 +544,55 @@ details.fold .fold-body {
   <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 12 Caption）</summary><div class="arch-cap-text">Tasks and splits for the generalization study. Each of the four tasks has a language instruction that specifies its variant, i.e., the stack height, the flip direction (forward, backward, left, or right), or the rotation direction (clockwise or counterclockwise). Spatial generalization split trains on the left region (dark green) and test on the right region (pink) from the robot perspective. Structural generalization splits train on stacks of 2 and 5 blocks and test on stacks of 3 and 4. Demonstrations are generated uniformly within the training region.</div></details>
 </div>
 <ul>
-<li><strong>统一任务入口</strong>：用符号任务规范描述目标和约束，同一规范同时服务于演示生成、训练数据筛选和基于谓词的评测，减少任务求解器与成功判定不一致的问题。</li>
-<li><strong>自动演示生成</strong>：任务规划器先把符号目标分解为技能序列，技能规划器再调用运动规划或强化学习得到的低层技能；轨迹在物理仿真中执行并自动验证，无需遥操作，可组合出最长 24 个技能的长时程演示。</li>
-<li><strong>语义方块与部分可观测性</strong>：方块表面带有大小写字母、数字、颜色或图画；任务可要求搜索、翻转、旋转和堆叠，机器人必须通过操作显露隐藏表面，而不只是完成抓取放置。</li>
-<li><strong>可控分布切分</strong>：框架可按工作空间区域、堆叠高度、初始姿态等条件生成或过滤数据，以构造严格的训练内与留出测试分布，并可单独改变一个因素。</li>
-<li><strong>分层诊断接口</strong>：训练和评测既支持端到端策略，也支持“高层规划器＋低层技能控制器”；评测时可把任一层替换为 oracle，由此定位规划错误和控制错误，而非修改被测模型内部结构。</li>
-<li><strong>细粒度评测与扩展接口</strong>：除最终二元成功外，系统依据目标谓词计算部分进度；同一技能接口还能接入前沿视觉语言模型和动作条件世界模型，用于工具调用、主动实验及合成 rollout 数据。</li>
+<li>整体流程为：符号任务规范定义目标与关系 → 任务规划器生成技能序列 → 技能规划器调用运动规划或强化学习技能 → 在并行物理环境中执行并验证轨迹 → 用所得长时程数据训练端到端或分层策略 → 以同一规范导出的谓词评测成功、部分进展与失败来源。</li>
+<li>场景由机械臂、桌面及带字母、数字、颜色或图案语义面的积木组成；任务可组合搜索、定向、翻转、旋转、推动与堆叠等操作，最长参考方案可达 24 个技能。</li>
+<li>数据生成不依赖遥操作：系统用通用任务规划和技能规划组合运动规划技能与强化学习技能，并利用 GPU、CPU 并行产生经过自动验证和标注的长时程示范。</li>
+<li>训练分布可按构造控制：同一任务规范可过滤或留出工作空间区域、堆叠高度等子空间，使训练集与测试集只沿指定因素发生变化，而不是同时引入不可控的视觉或场景差异。</li>
+<li>评测由显式谓词及其容差判定，不只提供二元成功，还能从目标条件自动计算部分进展；仿真器同时掌握积木身份、尺寸、位姿、可见面及积木间关系。</li>
+<li>分层策略支持 oracle substitution：可将高层规划器或低层控制器单独替换为 oracle，在不改变另一层的情况下归因失败。ToyBlocks 是训练、数据与诊断框架，并未提出新的 G/A-F 交互表示，也没有宣称修改 π0/π0.5 等 VLA 的内部结构。</li>
 </ul></section><section class="section"><h2>实验与结果</h2><ul>
-<li><strong>空间外推明显失效</strong>：微调 VLA 在训练时留出的工作空间区域上，成功率平均相对下降 <strong>84%</strong>；在训练区域内随机化机器人初始姿态后，相对降幅缩小到 <strong>30%</strong>。论文还报告联合训练与 delta action 可进一步改善泛化，但所给原文未列出对应绝对成功率。</li>
-<li><strong>分层策略的控制器代价可被量化</strong>：将 oracle 低层控制器替换为 ManiFlow 后，分层 VLA 的成功率平均下降 <strong>16 个百分点</strong>；当任务需要搜索方块或重新定向方块时，整体表现进一步下降。</li>
-<li><strong>高层规划强、感知细节仍是瓶颈</strong>：通过 ToyBlocks 技能工具行动的前沿模型完成了 <strong>30/30</strong> 个经典方块堆叠规划问题，但搜索并拼写任务仅有 <strong>63%</strong> 成功率，错误主要来自感知细节。另一项带有预设技能故障的实验中，模型通过自主试验学习技能描述后，堆叠成功率由 <strong>24% 提升至 63%</strong>。</li>
-<li><strong>视频世界模型生成的数据有效填补无演示区域</strong>：在没有真实演示的工作空间区域，原策略成功率为 <strong>19%</strong>；加入视频世界模型 rollout 后，不同视频模型达到 <strong>32%–74%</strong>，其中 Wan 2.2 达到 <strong>74%</strong>。作者同时报告视频世界模型对方块交互的预测优于 latent world model，但所给原文未提供该比较的具体指标值。</li>
-<li><strong>纯仿真数据可零样本迁移</strong>：仅用 ToyBlocks 数据训练的技能策略在 Franka FR3 真机上取得 <strong>69.2%</strong> 成功率，接近仿真中的 <strong>71.8%</strong>，绝对差为 <strong>2.6 个百分点</strong>；未使用真机训练数据。</li>
+<li>空间泛化明显依赖训练覆盖：微调 VLA 在未见工作空间区域的成功率平均相对下降 84%；仅在训练区域内随机化机器人初始位姿，未见区域的平均相对降幅便缩小到 30%。论文还报告联合训练与增量动作可进一步改善泛化，但所给原文片段未披露对应绝对成功率。</li>
+<li>分层归因实验中，将 oracle 低层控制器替换为 ManiFlow 后，成功率平均下降 16 个百分点；当任务要求重新定向积木或主动搜索目标面时，分层 VLA 的表现还会下降，说明低层控制与高层感知/规划均可能成为瓶颈。</li>
+<li>通过 ToyBlocks 技能接口行动的 frontier model 完成了 30/30 个经典积木堆叠规划问题，但在需要寻找字母并拼词的任务上仅成功 63%，多数错误来自感知细节。另一项带有预设失败方式的技能实验中，模型通过自主试验学习技能描述后，堆叠成功率由 24% 提升至 63%。</li>
+<li>世界模型实验中，视频世界模型对积木交互的预测优于潜变量世界模型；向无示范区域加入 Wan 2.2 生成的 rollout 后，策略成功率由 19% 提升至 74%，不同视频世界模型对应的结果范围为 32%–74%。</li>
+<li>纯 ToyBlocks 仿真数据训练的策略零样本部署到 Franka FR3 后，技能级成功率为 69.2%，接近仿真中的 71.8%；这支持仿真技能成功可迁移，但不是端到端长时程任务成功率，也不代表已解决任意物体或场景上的 sim-to-real。</li>
 </ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
-<li><strong>物体与场景覆盖有限</strong>：ToyBlocks 有意集中在刚性立方体、桌面和单机械臂。该设计有利于控制变量和准确仿真，但不能直接证明结论可外推到可变形物体、工具使用、铰接物体或杂乱家庭场景。</li>
-<li><strong>π 系列证据不完整</strong>：所给原文页面出现 π0.5，并讨论微调 VLA，但节选没有完整披露 π0、π0-FAST、π0.5 或 OpenPI 的具体检查点、训练配方和逐模型结果，因此不能把框架层面的结论等同于某个 π 模型的确定性能。</li>
-<li><strong>真机证据集中在技能级迁移</strong>：69.2% 是 Franka FR3 上的技能级成功率；原文节选没有给出完整长时程任务的真机成功率、试验次数、置信区间或跨机器人验证，长序列中的误差累积仍缺少证据。</li>
-<li><strong>可做的泛化实验</strong>：在 OpenPI 中固定同一策略与训练步数，分别控制末端初始位姿、目标空间区域、相机位姿和堆叠高度，报告分桶成功率及相对下降，检验“机器人姿态随机化”是否也能改善 π 系列策略的空间外推。</li>
-<li><strong>可做的闭环诊断</strong>：把 OpenPI 执行器接到 ToyBlocks 技能接口，在相同任务上依次替换高层规划器、低层 VLA 和感知模块为 oracle；同时记录谓词进度、技能前置条件违反、接触异常和重规划次数，建立可归因的失败监控。</li>
+<li>ToyBlocks 有意以单一积木对象族换取可控性与覆盖能力；规则刚体和少量精调资产较易忠实模拟，因此结果不能直接外推到可变形物体、工具使用、复杂容器或开放世界家庭场景。</li>
+<li>论文证明了空间区域、堆叠高度等受控留出的价值，但所给原文片段没有列出各 VLA 检查点、每个拆分的样本量、评测 episode 数及置信区间，因而无法仅据该片段判断所有差异的统计稳定性。</li>
+<li>69.2% 的真机结果是技能级零样本迁移，且使用与仿真对应的 Franka FR3、Robotiq 2F-85 和木质积木；仍需测试完整长时程任务、失败恢复、相机或物理条件变化，以及仿真与真机失败是否逐类对应。</li>
+<li>可在 ToyBlocks 中构造“物体语义面 × 目标位置 × 初始区域 × 所需技能”的交叉训练矩阵，分别留出单因素和未见组合；这比只随机切分 episode 更适合判断组合泛化究竟来自接口条件，还是熟悉的物体—目标共现。</li>
+<li>可把执行过程细分为接近、接触、操纵、放置和恢复谓词，并分别替换高层意图、G/A-F 条件生成器或 OpenPI 低层执行器为 oracle，从而定位“抓到但未送达”“未持续跟随目标”与“缺少接触技能”三类失败。</li>
 </ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
-<li>仿真场景包含机器人臂、桌面和语义标注方块；模拟方块参照边长约 <strong>4 cm</strong> 的木质方块建模。</li>
-<li>仿真及真机配置均使用 <strong>Franka FR3</strong> 机械臂、<strong>Robotiq 2F-85</strong> 夹爪和面向机器人的前置相机。</li>
-<li>技能覆盖堆叠、推动、翻转、旋转、搜索及方块重定向等接触丰富或非抓取式操作。</li>
-<li>方块可采用有规律或无规律的表面语义；有规律方块的各面存在可推断关系，无规律版本用于隔离这种语义推断能力。</li>
-<li>演示由任务规划、技能规划以及运动规划或强化学习技能自动生成，并经仿真执行验证；系统支持 GPU、CPU 并行和数百个并行环境。</li>
-<li>最长演示轨迹包含 <strong>24 个技能</strong>。</li>
-<li>评测使用目标谓词计算最终成功与部分进度，并支持在分层策略的高层或低层进行 oracle substitution。</li>
-<li>空间泛化实验按工作空间区域留出训练数据，并研究随机化初始机器人姿态、联合训练和 delta action。</li>
-<li>世界模型实验在没有演示的区域生成动作条件 rollout，再将其加入策略训练；比较包含视频世界模型、latent world model，并明确报告 Wan 2.2 的结果。</li>
-<li>sim-to-real 实验中的策略仅使用 ToyBlocks 仿真数据训练，部署到 Franka FR3 时不使用真机训练数据。</li>
-<li>所给原文未完整披露各研究的数据集规模、每个条件的 episode 数、评测重复次数、置信区间、动作频率、训练超参数及全部 VLA 检查点状态。</li>
+<li>仿真任务：带语义标注面的积木操作，包括搜索、定向、推动、翻转、旋转、堆叠和拼词；最长任务可包含至多 24 个技能。</li>
+<li>仿真机器人：Franka FR3 机械臂、Robotiq 2F-85 夹爪，以及面向机器人的前置相机。</li>
+<li>真机平台：与仿真对应的 Franka FR3、Robotiq 2F-85 和约 4 cm 木质积木。</li>
+<li>数据生成：任务规划器与技能规划器组合运动规划技能和强化学习技能；在数百个并行环境中自动 rollout，并按任务谓词验证与标注，无需遥操作。</li>
+<li>策略形态：端到端策略，以及高层规划器配合低层技能控制器的分层策略；分层评测允许任一级由 oracle 替换。</li>
+<li>分布控制：可按工作空间区域、堆叠高度及其他任务条件过滤训练和测试数据；实验还考察训练区域内机器人初始位姿随机化、联合训练和增量动作。</li>
+<li>评测：使用显式容差下的谓词计算二元成功与部分进展，并支持 GPU 并行评测。</li>
+<li>世界模型：比较动作条件视频世界模型与潜变量世界模型；原文明确举出 Wan 2.2 的数据增强结果。</li>
+<li>所给原文片段未披露完整的训练集规模、各实验 episode 数、VLA 具体检查点、优化器与学习率、训练硬件配置，以及全部谓词容差。</li>
 </ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
-<li>推荐这篇的核心原因不是它提出了新的 VLA 主干，而是它提供了一套可以系统追问“π 类策略为什么失败”的受控实验工具：训练分布、任务结构、高低层模块和成功谓词均可独立干预。</li>
-<li>五组研究覆盖 VLA 空间泛化、分层归因、工具调用智能体、世界模型数据增强和零样本 sim-to-real，适合作为 OpenPI 模型训练之外的评测与诊断层。</li>
+<li>推荐这篇的首要原因不是它提出了新的操作策略，而是它把“数据分布是否支持组合泛化”变成了可构造、可复现的实验变量：可以明确留出空间区域或结构条件，再观察同一策略是否真正外推。</li>
+<li>它还提供了两类适合闭环研究的诊断工具：精确的谓词式阶段评测，以及对分层策略高低层进行 oracle 替换。这比只看最终成功率更有助于区分意图、感知、规划和接触控制错误。</li>
 </ul>
-<h3 class="sub">与π系列的关系</h3>
+<h3 class="sub">与本项目关系</h3>
 <ul>
-<li>ToyBlocks <strong>不是</strong> π0、π0-FAST、π0.5 或 OpenPI 的新模型，也没有在所给原文中声称修改这些模型的网络结构、损失函数或动作生成机制。</li>
-<li>它与 π 系列的主要关系是框架层互补：π/OpenPI 提供可训练和部署的 VLA 策略，ToyBlocks 提供自动演示、受控留出分布、谓词评测、分层 oracle 替换及 sim-to-real 接口。</li>
-<li>页面节选出现 π0.5，并包含微调 VLA 的研究，但现有材料不足以核对 π0.5 是否对应全部空间泛化数字，也没有提供 π0、π0-FAST 与 OpenPI 的同协议横向表格。因此，<strong>84% 相对下降、30% 相对下降等数字应归于论文所述微调 VLA 实验，不能无条件写成某个具体 π 检查点的结果</strong>。</li>
-<li>与只在固定任务上报告平均成功率相比，ToyBlocks 更适合检验 π 系列是否依赖特定机械臂初始姿态、空间覆盖或堆叠高度，并可通过 oracle substitution 判断失败究竟来自语言规划还是连续控制。</li>
+<li>与 Austin 项目的直接联系在组合数据设计和失败归因，而不是表示本身。ToyBlocks 没有研究 G 或 A/F 交互几何，也没有验证策略能否理解“物体应如何运动”的场条件；它提供的是一个可控制物体语义、目标、空间区域和结构难度的实验框架。</li>
+<li>对 G/A-F 条件遵循而言，其谓词评测可用来区分“到达正确交互区域”“按指定方向改变物体”“保持目标跟随”和“完成最终放置”；oracle substitution 则可类比为分别固定语言/视觉意图、G 生成器或低层执行器，避免把所有失败归咎于条件表示。</li>
+<li>论文讨论微调 VLA 与 ManiFlow，但所给原文没有显示其直接使用 OpenPI 的 π0 或 π0.5。因此，它能为 OpenPI 执行器提供受控数据与评测思路，却不能作为 π0/π0.5 已从 G 受益或已实现组合泛化的证据。</li>
 </ul>
-<h3 class="sub">对Austin研究的启发</h3>
+<h3 class="sub">启发</h3>
 <ul>
-<li><strong>接入 OpenPI 执行器</strong>：为 ToyBlocks 技能定义统一的观测、语言指令、动作块和终止接口，将 OpenPI 策略作为低层控制器；保持任务规划器与评测谓词不变，直接测量不同 π 检查点的技能级和长时程成功率。</li>
-<li><strong>验证引导条件遵循</strong>：若 Austin 使用引导场 \(G\)，可按目标空间区域、目标面朝向和堆叠高度对 \(G\) 分桶，比较训练覆盖区与留出区的谓词满足率，避免只用总体成功率掩盖条件忽略。</li>
-<li><strong>加入闭环监控</strong>：每个动作块后检查接触状态、目标谓词增量、方块是否离桌及技能前置条件；当进度停滞或状态偏离时触发重规划，并分别统计“规划正确但执行失败”和“错误技能调用”。</li>
-<li><strong>复现实验矩阵</strong>：固定数据量与模型训练预算，仅改变机器人初始姿态随机化、相机随机化、绝对/增量动作表达和多区域联合训练，检验论文中的空间泛化恢复是否能在 OpenPI 上复现。</li>
-<li><strong>世界模型补数</strong>：优先在完全无演示的空间分桶生成视频 rollout，并用仿真谓词自动过滤不满足物理交互或目标进度的样本；以 <strong>19%→最高 74%</strong> 为参照，比较合成数据带来的收益与真实演示等量扩增。</li>
+<li>建立“对象 × 目标 × 空间区域 × 所需接触技能”的显式覆盖表：训练时保留各原子因素，但留出若干对象—目标或对象—方向组合；同时设置只留出空间区域的对照，区分几何外推与语义组合外推。</li>
+<li>对同一初始场景生成多个相反或不同目标，并执行 G 置零、反向、对象间交换三组闭环消融。若策略只是依赖熟悉关联，交换或反向 G 不应稳定改变物体运动；若真正遵循条件，阶段谓词与最终结果都应按条件发生可预测变化。</li>
+<li>借鉴 oracle substitution 设计三档实验：oracle 意图＋oracle G＋学习执行器、oracle 意图＋视觉预测 G＋学习执行器、全学习系统。这样可将“选错对象/目标”“G 几何错误”和“OpenPI 接触控制失败”分开统计。</li>
+<li>不只记录最终成功率，增加接近正确区域、首次接触、物体位移方向一致性、目标持续跟随、正确释放/放置、受扰后恢复等谓词；尤其单列“已抓取但送错目标”和“中途偏离 G”的失败率。</li>
+<li>在 OpenPI 数据中加入训练区域内的机器人初始位姿随机化，并与固定基座、增量动作和联合训练做析因对照。ToyBlocks 的 84% 相对降幅缩至 30% 表明，表面上的组合失败可能部分来自动作坐标与训练姿态耦合，而非交互表示本身。</li>
+<li>若要验证 G 能否带来新组合，应确保测试组合所需的接触技能已在其他组合中出现；ToyBlocks 结果支持控制训练子空间，但不支持“条件表示可以创造训练中从未出现过的低层技能”这一更强结论。</li>
 </ul>
 <h3 class="sub">一句话总结</h3>
-<ul>
-<li>Allen Institute for AI 联合多所高校提出 ToyBlocks，以统一符号规范自动生成最长 24 技能的可验证操作数据并诊断 VLA，实验发现留出空间使成功率相对下降 84%、姿态随机化将降幅缩至 30%，世界模型数据把无演示区域成功率从 19% 提至最高 74%，纯仿真策略在 Franka FR3 上零样本达到 69.2%。</li>
-</ul></div></details>
+<p>ToyBlocks 由 Allen Institute for AI 牵头，以统一符号规范自动生成并验证长时程积木操作数据、控制留出分布并支持分层 oracle 归因，揭示微调 VLA 在未见空间区域平均相对下降 84%、经初始位姿随机化后缩至 30%，且纯仿真策略在 Franka FR3 上达到 69.2% 的技能级零样本成功率。</p></div></details>
 <section id="paper-qa" class="qa-section" data-arxiv="2612.27334" data-title="ToyBlocks">
   <div class="qa-head">
     <h2 class="qa-title">🤖 AI 论文问答</h2>
