@@ -518,15 +518,15 @@ details.fold .fold-body {
 <div class="wrap">
 <article class="card">
 <header class="header">
-<div class="meta"><span class="badge topic">π 系列</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.29910" rel="noopener noreferrer" target="_blank">arXiv 2612.29910</a></span><span class="badge">深读</span></div>
+<div class="meta"><span class="badge topic">交互表示与组合泛化</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.29910" rel="noopener noreferrer" target="_blank">arXiv 2612.29910</a></span><span class="badge">深读</span></div>
 <h1>深读｜EventVLA</h1>
 <div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2612.29910" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
 </header>
 <section class="section"><h2>问题</h2><ul>
-<li>连续 VLA 通常对长度固定的短动作块做密集模仿学习，但机器人演示中的大量帧只是接近、搬运或回位；这些重复的自由空间运动占据主要监督，而真正决定抓取、放置、插入和紧固成败的接触位置仍是隐式的。</li>
-<li>固定时间偏移的未来位置监督也不稳定：同一个 \(t+50\) 目标可能落在接近途中、搬运途中或撤回阶段，相邻观测对应的坐标会持续漂移，未必具有一致的任务语义。</li>
-<li>本文在 RoboDojo 双臂闭环操作任务上研究这一问题。所有模型从同一预训练 \(\pi_{0.5}\) 检查点开始；论文所称“动作专家保持不变”指不改其结构和流匹配目标，并未说明训练时冻结策略权重。所给原文也未明确标注评测是仿真还是真机。</li>
-<li>作者目标是利用演示中可自动提取的夹爪交互事件，为连续 VLA 增加长时域、空间一致的训练监督，同时保持原有连续控制能力和零推理额外开销。</li>
+<li>连续 VLA 通常对固定长度动作块做密集模仿学习，但示教中的大量帧只是接近、搬运或回撤等自由空间运动；真正决定抓取、放置、插入和紧固成败的接触位置只占少数，因而容易被重复的局部运动监督淹没。</li>
+<li>固定时间偏移的未来 TCP 预测也不能稳定刻画交互意图：目标可能落在接近途中、搬运途中或回撤阶段，相邻观测对应的监督坐标持续漂移，缺少明确的物理语义。</li>
+<li>论文从预训练 π0.5 出发，在 RoboDojo 双臂任务上继续训练并进行闭环 rollout 评测；它没有冻结整个策略权重，所谓“保持 action expert 不变”指不修改其架构和原有 flow-matching 目标，而非证明其参数被冻结。</li>
+<li>作者目标是：从已有示教和本体状态中自动提取稀疏、长时域的交互位置监督，在不改变策略部署接口、不增加推理计算的前提下，提高连续 VLA 的接触与任务完成能力。</li>
 </ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
   <div class="arch-figure-bar">
     <span class="arch-badge">📐 论文原版模型结构图（Figure 2）</span>
@@ -544,62 +544,62 @@ details.fold .fold-body {
   <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 2 Caption）</summary><div class="arch-cap-text">EventVLA architecture and training-only event supervision. (a) Continuous control: 3 RGB views, instruction and state go through a shared VLA prefix (Gemma-2B) and a flow-matching action expert to a 50-step action chunk. (b) Event supervision: an auxiliary TCP head predicts the next gripper event TCP per arm, trained with a masked TCP loss; joint objective L = L_action + 0.05 L_TCP.</div></details>
 </div>
 <ul>
-<li>整体流程为：多视角 RGB、语言指令和双臂本体状态输入 Gemma-2B 多模态骨干，形成共享前缀；原有 3 亿参数流匹配动作专家继续生成连续动作块，新增的训练期辅助分支则从同一前缀预测左右臂各自下一次夹爪事件处的世界坐标系 3D TCP。</li>
-<li>作者从未归一化的关节状态通过前向运动学计算 <code>grasp_145mm</code> 工具点位置，并对左右臂分别向前搜索最早的未来事件。双臂目标独立选择，因此允许两只手在协作任务中异步抓取或释放。</li>
-<li>主配置 \(G\) 将夹爪完成开合、进入稳定平台期的时刻作为事件锚点；<code>next</code> 将搜索范围扩展到完整有效轨迹段，而不局限于 50 步动作块。没有后续事件时，<code>mask</code> 停止该臂的空间损失，但仍保留动作模仿损失。</li>
-<li>辅助头不增加前缀查询 token：先用学习到的标量注意力池化已有前缀 token，再用 \(D\!\to\!256\!\to\!6\) 的 SiLU MLP 同时输出两臂的 3D 坐标。因果掩码阻止辅助分支读取动作后缀，避免未来动作信息泄漏。</li>
-<li>总目标为原有流匹配动作损失加权 TCP 均方误差；空间损失只在有效事件目标上计算。推理时整个辅助头被移除，输入接口、动作专家和执行路径均与基础 \(\pi_{0.5}\) 相同。</li>
-<li>相比 Fixed–TCP，EventVLA 改变的是未来空间目标的选择方式；相比 DINOv2 控制组，它预测紧凑的 6D 双臂坐标，而不是增加查询 token 并回归稠密视觉特征。它不是新的 \(\pi\) 系列基础模型，也没有修改动作生成机制。</li>
+<li>整体流程为：多视角 RGB、语言和双臂本体状态输入 π0.5，共享多模态前缀一方面条件化原有 flow-matching action expert 生成连续动作块，另一方面仅在训练时送入辅助头，预测左右臂各自下一次夹爪事件发生处的世界坐标系 3D TCP。</li>
+<li>事件标签直接由示教生成：对左右臂独立检测夹爪开合后的稳定时刻，通过正向运动学计算对应 TCP；从当前帧向前搜索同一有效轨迹段内“下一次”真实事件，使长接近或搬运过程中的多帧共享同一交互终点。</li>
+<li>最佳配置 <code>G–next–mask</code> 使用夹爪稳定终点作为事件锚点、无限搜索范围寻找下一真实事件；若当前帧之后没有事件，则屏蔽该臂的辅助损失，而不是用回撤或回到 home 的位置制造伪目标。</li>
+<li>辅助头对已有前缀 token 做带有效性掩码的标量注意力池化，再用 MLP 同时回归双臂 6D 坐标。它不插入查询 token；因果掩码阻止前缀读取动作后缀，避免训练标签通过 action suffix 泄漏。</li>
+<li>总损失是在标准 flow-matching 动作损失上增加掩码 TCP 均方误差。辅助分支只塑造共享前缀表示，原有连续动作输出、末端姿态、夹爪动作和关节运动仍由动作目标监督。</li>
+<li>推理时完全删除辅助头，策略仍只接收原有 RGB、语言和本体输入。EventVLA 因而是训练期 representation shaping，而不是一个在部署时显式提供下一交互点的条件接口。</li>
 </ul></section><section class="section"><h2>实验与结果</h2><ul>
-<li>主评测中，EventVLA 的 \(G\)–next–mask 配置达到 <strong>31.73</strong> 的九类宏平均 Task Score 和 <strong>23.47%</strong> 严格二元成功率；基础 \(\pi_{0.5}\) 为 <strong>29.44 / 22.52%</strong>。对应提升为 <strong>+2.29 分 / +0.95 个百分点</strong>，并在 9 类任务中的 7 类超过基础模型。</li>
-<li>固定 \(t+50\) TCP 监督得到 <strong>29.99 / 22.01%</strong>：相对基础模型，部分得分仅增加 0.55，但成功率下降 0.51 个百分点。EventVLA 相比该基线提高 <strong>1.74 分 / 1.46 个百分点</strong>，同样在 9 类中的 7 类占优。</li>
-<li>对完全相同的 EventVLA 检查点进行独立 1,350 回合复评后，结果为 <strong>32.34 / 23.77%</strong>，即相对原始基础评测高 <strong>2.90 分 / 1.25 个百分点</strong>；这是评测重复，不是额外训练种子的方差实验。</li>
-<li>类别级收益集中于接触精度任务：相对基础模型，FastenScrews 的 Task Score 增加 <strong>11.7</strong>，成功率由 <strong>16.7%</strong> 升至 <strong>22.7%</strong>；BuildTower、DepositCoin、PourBallsIntoVase 和 PlugInCharger 分别增加 <strong>6.5、4.8、4.0、4.0</strong> 分。反例是 InsertTubes：mask 配置为 <strong>48.4</strong>，低于基础模型的 <strong>60.7</strong>，而使用 \(t+50\) fallback 可达到 <strong>66.8</strong>。</li>
-<li>全数据分析显示，含事件的查询中有 <strong>40.9%</strong> 需要越过 50 步动作范围寻找下一事件；在同为 <strong>83.6%</strong> 监督覆盖率时，用真实远期事件替换固定占位目标可增加 <strong>2.85</strong> 个 Task Score，支持将空间前瞻与动作块长度解耦。</li>
-<li>稠密视觉监督未显示同等收益：仅加入 64 个查询 token、令辅助损失权重为零，分数已从 29.44 降至 <strong>27.79</strong>；当前帧 DINOv2、\(t+10\) 未来差分和事件对齐三相机 DINOv2 分别为 <strong>25.63、21.72、19.54</strong>，最后一项成功率仅 <strong>13.56%</strong>。这些数字只适用于论文测试的具体 token 接口和训练设置，不能据此断言所有视觉未来预测都劣于坐标监督。</li>
+<li>在九类 RoboDojo 双臂任务上，最佳 <code>G–next–mask</code> 的宏平均 Task Score 为 <strong>31.73</strong>、严格成功率为 <strong>23.47%</strong>；原始 π0.5 分别为 <strong>29.44</strong> 和 <strong>22.52%</strong>，对应提升 <strong>2.29 分</strong>和 <strong>0.95 个百分点</strong>。EventVLA 在九类任务中的七类超过 Base。</li>
+<li>固定偏移 <code>t+50</code> TCP 监督得到 <strong>29.99 / 22.01%</strong>：相对 Base，部分得分只增加 0.55，但成功率下降 0.51 个百分点。EventVLA 相对该基线提高 <strong>1.74 分</strong>和 <strong>1.46 个百分点</strong>，说明收益并非来自任意未来位置回归，而与事件语义和目标一致性有关。</li>
+<li>同一 EventVLA 检查点的独立 1,350-rollout 重评结果为 <strong>32.34 / 23.77%</strong>。不过这只是评测重跑，并非多个独立训练种子，不能据此估计训练方差。</li>
+<li>接触精度要求高的任务贡献了主要增益：相对 Base，FastenScrews 的 Task Score 增加 <strong>11.7 分</strong>，成功率从 <strong>16.7%</strong> 升至 <strong>22.7%</strong>；BuildTower、DepositCoin 分别增加 <strong>6.5</strong> 和 <strong>4.8 分</strong>，PourBallsIntoVase 与 PlugInCharger 均增加 <strong>4.0 分</strong>。</li>
+<li>改进并非在所有任务成立：InsertTubes 的最佳 mask 配置得分为 <strong>48.4</strong>，低于 Base 的 <strong>60.7</strong>；改用 <code>t+50</code> fallback 后达到 <strong>66.8</strong>，显示交互后的尾段是否应被屏蔽具有明显任务依赖性。</li>
+<li>全数据分析显示，带有效事件的查询中有 <strong>40.9%</strong> 的目标位于 50 步动作窗口之外；在同为 <strong>83.6%</strong> 监督覆盖率时，用远处真实事件替换固定占位目标可增加 <strong>2.85 分</strong>。把锚点从稳定终点提前到运动起点，则会使 <strong>9.4%</strong> 的受监督转移帧失去其有效事件目标。</li>
+<li>稠密视觉辅助目标没有复现这一收益：仅加入 64 个查询 token、令辅助损失权重为零，得分已从 29.44 降至 <strong>27.79</strong>；事件对齐的三相机 DINOv2 预测进一步降至 <strong>19.54</strong>、成功率 <strong>13.56%</strong>。该比较仅对论文所测试的具体 token 结构和训练设置成立，不能推出所有视觉未来预测方法都劣于 3D 事件监督。</li>
 </ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
-<li>论文报告了同一检查点的独立闭环复评，但没有给出多个训练随机种子的均值和方差；现有结果能降低“单组评测 seed 偶然性”的担忧，却不能确认训练稳定性。下一步应至少训练 3–5 个 seed，并分别报告宏平均、类别级差值和置信区间。</li>
-<li>证据来自 RoboDojo 的 9 类双臂任务和单一 ARX X5 形态；所给原文未明确说明这些闭环回合是仿真还是真机，也未提供跨机器人、真实视觉噪声或相机标定漂移测试。可将同一事件头迁移到真机 OpenPI 执行器，逐级加入外参误差、关节噪声和遮挡。</li>
-<li>方法依赖可靠的夹爪状态、关节状态、前向运动学及世界坐标标定。吸盘、灵巧手、无明显开合事件的推拉任务，或物体接触发生在夹爪事件之前的任务，未被当前证据覆盖；可比较力矩突变、触觉接触和视觉接触事件作为替代锚点。</li>
-<li><code>mask</code> 并非对所有任务都最优，InsertTubes 上 fallback 明显更好，说明交互后尾段是否应监督具有任务依赖性。可训练一个基于阶段或事件置信度的软门控器，在 mask、固定偏移和下一事件目标之间自适应选择。</li>
-<li>训练期辅助头被删除，因此部署零开销，但也失去了在线诊断信号。可以保留一个可选的轻量监控版本：不干预动作生成，只比较预测事件点、当前 TCP 和实际接触位置，用于检测目标漂移、卡住和即将错过接触点的失败模式。</li>
+<li>论文只报告同一检查点的独立闭环重评，没有给出多个训练种子的均值、方差或显著性检验；总体成功率提升仅 0.95 个百分点。下一步应至少训练多个随机种子，并对九类任务分别报告置信区间。</li>
+<li>监督依赖校准后的机器人关节状态、正向运动学和手工阈值事件检测。跨机器人、相机外参漂移、夹爪形态变化以及存在滑动接触时，这套事件定义是否稳健尚未验证，可测试学习式事件检测或基于物体运动的事件锚点。</li>
+<li>“下一次 TCP 位置”主要编码接近哪个交互区域，不能表达物体应向哪里运动、以何种姿态插入或放到哪个目标；同一接触点可能对应不同的后续变化。可增加物体/部件位移、运动轴或目标区域作为与 TCP 并列的监督。</li>
+<li>辅助目标在推理时被移除，因此论文证明的是训练期几何监督能够改善闭环行为，而不是策略会持续服从一个运行时可修改的交互条件。可保留可选事件接口，在测试时执行置零、反向、左右臂交换和跨场景目标交换，测量动作与目标的因果响应。</li>
+<li>评测集中于同一 RoboDojo 数据混合和九类任务，没有专门构造未见“物体×目标×场景”组合，也没有隔离熟悉关联与真正组合泛化。应采用交叉覆盖训练集，并留出物体—目标配对及同初始场景不同目标进行闭环测试。</li>
+<li>InsertTubes 的反例表明统一 tail rule 可能不适合所有技能。可以按“交互结束、仍需保持、回撤、失败恢复”等阶段学习有效性掩码，并单独评估抓取后放置、目标持续跟随和失败后的重新接近。</li>
 </ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
-<li>平台：双 6-DoF ARX X5 机械臂、平行夹爪，头部和左右腕部共 3 个 RGB 相机，控制频率 25 Hz。</li>
-<li>任务：RoboDojo 的 9 个双臂类别；7 个精密操作类别为 BuildTower、DepositCoin、InsertKey、InsertTubes、FastenScrews、PourBallsIntoVase、PlugInCharger，另有 HangMugs 和 ArrangeLargestNumber 两个空间泛化类别，各包含标准与随机布局。</li>
-<li>数据：使用官方 RoboDojo 演示数据和统一数据混合、归一化及数据源采样权重；未来状态只用于离线构造训练标签，策略在时刻 \(t\) 仅观察当前输入。</li>
-<li>基础策略：同一预训练 \(\pi_{0.5}\) 检查点，Gemma-2B 多模态骨干，前缀维度 \(D=2048\)，约 3 亿参数的流匹配动作专家，动作块长度 \(H=50\)。</li>
-<li>辅助头：标量注意力池化加 \(2048\!\to\!256\!\to\!6\) MLP，共 52.8 万参数，占策略参数的 0.023%；不增加前缀 token，推理时删除。</li>
-<li>损失：\(\mathcal L=\mathcal L_{\mathrm{action}}+0.05\mathcal L_{\mathrm{TCP}}\)；TCP 坐标归一化尺度为 1.0 m。</li>
-<li>主事件 \(G\)：基于未平滑的归一化夹爪开度检测，包含 0.40 s 前置运动窗口、0.20 s 稳定平台期和 0.32 s 不应期，事件锚定在稳定平台期起点。</li>
-<li>对照事件还包括 TCP 运动停止事件 \(M\) 和夹爪运动起始事件 \(S\)；论文比较 \(G\)、\(G\cup M\)、\(S\) 与 \(S\cup M\)，以及有限搜索、无限 <code>next</code> 搜索、<code>mask</code> 和 \(t+50\) fallback。</li>
-<li>训练：AdamW，batch size 256；所有主配置使用相同训练超参数，并在 60,000 步检查点评测。</li>
-<li>推理：流匹配使用 10 个去噪步骤。</li>
-<li>协议：14 个主要配置，每个名义上进行 1,350 个闭环回合，即每类别 150 个、覆盖 3 个评测 seed；基础模型因 DepositCoin 少 3 回合，总计 1,347。约 18,900 次主要评测回合不包含表中另列的独立复评和稠密视觉控制组。</li>
-<li>指标：Task Score 范围为 0–100，可给予子目标部分得分；Binary Success Rate 只统计完整完成。多变体先在类别内部平均，再对 9 个类别等权宏平均。</li>
-<li>所给原文没有明确说明评测运行于仿真还是真机，也没有明确声明 Gemma 骨干或动作专家权重在训练期间被冻结。</li>
+<li>平台：双 6-DoF ARX X5 机械臂、平行夹爪；三个 RGB 相机，分别位于头部和两个手腕；控制频率 25 Hz。所给原文片段称评测为闭环 rollout，但未明确标注这些 rollout 属于仿真还是真机。</li>
+<li>任务：RoboDojo 九类双臂任务。空间泛化类为 HangMugs、ArrangeLargestNumber，均含标准和随机布局；精密操作类为 BuildTower、DepositCoin、InsertKey、InsertTubes、FastenScrews、PourBallsIntoVase、PlugInCharger。</li>
+<li>数据：使用官方 RoboDojo 示教数据和统一数据混合；所给原文未披露各任务训练示教条数。</li>
+<li>基础策略：相同的预训练 π0.5 检查点，包含 Gemma-2B 多模态骨干和 300M 参数 flow-matching action expert；共享前缀维度 <code>D=2048</code>，动作窗口 <code>H=50</code>。</li>
+<li>辅助头：标量注意力池化加 <code>2048→256→6</code> 的 SiLU MLP，共 <strong>52.8 万参数</strong>，约占策略参数的 <strong>0.023%</strong>；不增加前缀 token，推理时移除。</li>
+<li>损失：<code>L = L_action + λL_TCP</code>，主实验 <code>λ=0.05</code>；TCP 坐标归一化尺度为 1.0 m。</li>
+<li>事件搜索：<code>next</code> 表示在同一数据源、episode、任务及连续有效片段内搜索任意距离的下一事件；固定 offset/fallback 为 50 帧，即 25 Hz 下的 2.0 s。</li>
+<li>夹爪稳定事件 <code>G</code>：前置运动窗口 0.40 s、稳定平台 0.20 s、refractory period 0.32 s；事件锚定在稳定平台起点。论文还比较了运动稳定事件 <code>M</code>、夹爪运动起点 <code>S</code> 及其组合。</li>
+<li>训练：AdamW，batch size 256；所有主配置共享训练超参、数据归一化和数据源采样权重；在 60,000 步检查点评测，flow matching 使用 10 个去噪步骤。</li>
+<li>协议：14 个主要配置；每个配置使用三个评测 seed，名义上共 1,350 次闭环 rollout，即每类任务 150 次。Base 因 DepositCoin 只完成 147 次，总计 1,347 次。</li>
+<li>指标：Task Score 范围 <code>[0,100]</code>，按子目标给部分得分；PourBallsIntoVase 和 PlugInCharger 为二值分数。Binary Success Rate 只统计完整完成；先对类别内变体平均，再对九类任务做等权宏平均。</li>
+<li>视觉对照：稠密 DINOv2 基线加入 64 个查询 token，包括零损失结构对照、当前帧特征、固定未来差分和事件时刻三相机特征预测。</li>
 </ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
-<li>推荐这篇的核心原因不是它提出了新的 VLA 骨干，而是它展示了一个低侵入性的 \(\pi_{0.5}\) 训练改造：从已有机器人日志自动构造事件级 3D 标签，只增加占策略 0.023% 的训练期参数，并保持部署接口不变。</li>
-<li>论文同时给出了固定时间偏移、事件搜索范围、尾段规则、事件锚点和稠密 DINOv2 监督的受控比较，适合用来判断“怎样的未来监督真正有利于闭环操作”，而不只是比较更大的模型或更多数据。</li>
+<li>推荐这篇的核心原因不是其总体增益幅度，而是它提供了一个干净的受控结论：相比任意固定时刻的未来 TCP，带物理事件语义、跨越动作窗口且正确处理尾段的稀疏 3D 目标，更适合塑造连续 VLA 的共享表示。</li>
+<li>它还给出了适合 OpenPI 路线复现的低侵入实现：不修改 π0.5 的动作接口、不增加前缀 token、推理时无额外分支，同时通过约 18,900 次主要闭环 rollout 比较多种事件、搜索范围和尾段规则。</li>
 </ul>
-<h3 class="sub">与π系列的关系</h3>
+<h3 class="sub">与本项目关系</h3>
 <ul>
-<li>EventVLA <strong>直接以 \(\pi_{0.5}\) 为基础模型</strong>：沿用 Gemma-2B 多模态骨干、共享前缀、3 亿参数流匹配动作专家和 50 步连续动作块。</li>
-<li>它改变的是训练期共享前缀所接收的辅助监督：从演示轨迹中提取左右臂下一次夹爪事件的世界坐标系 TCP，并增加一个池化器和 6D 回归头；没有增加推理 token，也没有更换或扩展动作专家。</li>
-<li>“动作专家保持不变”应理解为动作路径的结构和原有流匹配目标不变；论文节选没有证明其参数被冻结，因此不能把 EventVLA 描述为只训练外挂头的参数高效微调。</li>
-<li>文中没有报告基于 \(\pi_0\) 或 \(\pi_0\)-FAST 的实现，也没有声称修改 OpenPI。OpenPI 只可作为复现和迁移 EventVLA 思路的工程载体，不能写成论文已经验证的基线。</li>
-<li>相比把未来状态编码为视觉 token，EventVLA 更像对 \(\pi_{0.5}\) 表征空间施加一个训练期“交互几何探针”：要求共享前缀明确保留下一接触点的信息，但最终仍由原动作专家完成姿态、夹爪控制和连续轨迹生成。</li>
+<li>EventVLA 的“下一交互点”与 A/F 接口中的 <strong>A</strong> 直接相关：二者都试图用紧凑空间几何表示策略下一步应接近的交互区域。但 EventVLA 的目标是机器人 TCP，而不是从视觉获得的物体/部件交互区域；它也没有显式表示物体期望运动 <strong>F</strong>，不能区分相同接触位置下不同的移动方向或目标。</li>
+<li>它使用 π0.5 作为执行器并进行闭环评测，证明 OpenPI 类预训练策略可以从稀疏交互几何的训练期监督中获益；但辅助头在推理时被删除，因此没有通过置零、反向、交换事件点等测试证明策略持续遵循该表示。</li>
+<li>论文没有重点评估未见物体×目标组合，也未构造同一初始场景配不同放置目标的反事实协议。其结果更接近“更好的训练表征改善已有任务执行”，尚不能回答策略是否摆脱熟悉的物体—目标关联。</li>
+<li>EventVLA 对抓取、插入和紧固的接触定位有直接证据，但对“抓到后是否送到正确目标”、目标移动时是否持续跟随，以及失败后是否重新规划下一交互点，没有独立评测。</li>
 </ul>
-<h3 class="sub">对Austin研究的启发</h3>
+<h3 class="sub">启发</h3>
 <ul>
-<li>在 OpenPI 数据管线中增加离线事件标签接口：按左右执行器分别输出 <code>event_valid</code>、<code>event_type</code>、<code>event_time</code> 和世界系 <code>tcp_xyz</code>，先复现 \(t+50\)、<code>next-mask</code>、<code>next-fallback</code> 三组目标，避免一开始改动动作解码器。</li>
-<li>将“引导场 \(G\) 是否被遵循”从轨迹级损失拆成事件级评测：测量预测交互点误差、实际 TCP 到事件点的最小距离、是否在正确阶段触发夹爪，以及事件之后是否完成子目标。这样可以区分“到达错误位置”和“到达正确位置但接触时序错误”。</li>
-<li>保留一个可开关的推理监控头，而不是默认完全删除：当预测事件点长期不变、连续远离可达空间，或执行轨迹在若干动作块后仍未接近目标时，触发重规划、相机复查或安全停止；同时单独测量该监控模式的延迟。</li>
-<li>复现实验应把动作块长度与事件搜索距离正交扫描，例如 \(H\in\{25,50,100\}\) 配合有限/无限事件查找，以验证论文中“40.9% 的事件查询超过 50 步”究竟是数据特性，还是当前动作块设置造成的。</li>
-<li>针对 InsertTubes 一类 <code>mask</code> 失败任务，记录交互后尾段的任务阶段和失败类型，并测试置信度加权的软 mask；若 fallback 主要帮助撤回、对准下一孔位或保持插入力，则应把这些阶段建成独立事件，而不是统一视作无效尾段。</li>
-<li>迁移到真机前应进行坐标系压力测试：人为扰动相机外参、机器人基座变换和 TCP 工具长度，绘制事件坐标误差与闭环成功率的关系，判断收益是否依赖过于精确的运动学标定。</li>
+<li>在现有 OpenPI/π0.5 执行器上加入两个并列训练头：一个预测 A 的下一交互区域或 3D 点，另一个预测 F 的物体位移、运动轴或目标区域；分别做 <code>A-only</code>、<code>F-only</code>、<code>A+F</code> 和固定未来 TCP 对照，检验收益究竟来自接触定位还是期望变化。</li>
+<li>复现 EventVLA 时加入因果条件遵循测试：训练完成后保留可输入的 A/F 接口，在同一观测下执行 A 置零、A 交换、F 反向、跨物体交换和左右臂交换，并测量 TCP 接近误差、物体运动方向一致率及最终成功率。</li>
+<li>将事件搜索与视觉提取流程结合：语言选对象和目标，分割与跟踪确定物体/部件，利用物体轨迹生成 F，同时用夹爪稳定事件与接触区域生成 A；比较“机器人 TCP 监督”和“物体/部件运动监督”的跨场景迁移。</li>
+<li>数据集应显式交叉覆盖物体、目标、方向和场景，并留出未见组合；尤其为同一初始场景配置多个不同目标，避免模型仅靠语言或视觉中的熟悉关联完成任务。</li>
+<li>增加分阶段闭环指标：到达 A、发生接触、物体是否按 F 运动、是否持续朝目标推进、是否正确放置，以及失败后能否重新选择下一事件。这样可以定位 EventVLA 式监督究竟改善了接近、接触还是后续放置。</li>
+<li>针对 InsertTubes 的 tail-rule 反例，可学习阶段化掩码而非统一屏蔽交互后帧，并专门加入插入保持、松手、回撤和失败恢复数据，检查尾段是否仍包含完成任务所需的信息。</li>
 </ul>
 <h3 class="sub">一句话总结</h3>
-<p>EventVLA 由 Dian Zhou 与 Yipeng Tang 提出（所给原文未披露作者机构），通过给 \(\pi_{0.5}\) 增加可在推理时删除的 52.8 万参数下一夹爪事件 TCP 监督头，在 RoboDojo 九类双臂任务上将宏平均得分从 29.44 提升到 31.73、严格成功率从 22.52% 提升到 23.47%。</p></div></details>
+<p>EventVLA 由 Dian Zhou、Yipeng Tang 提出（所给原文未披露作者机构），以训练期“下一夹爪事件”的世界坐标 3D TCP 监督 π0.5、推理零开销，在九类 RoboDojo 双臂任务上将宏平均得分从 29.44 提升至 31.73、成功率从 22.52% 提升至 23.47%，但它只近似 A 而未显式建模 F，也尚未证明运行时条件遵循或未见组合泛化。</p></div></details>
 <section id="paper-qa" class="qa-section" data-arxiv="2612.29910" data-title="EventVLA">
   <div class="qa-head">
     <h2 class="qa-title">🤖 AI 论文问答</h2>
