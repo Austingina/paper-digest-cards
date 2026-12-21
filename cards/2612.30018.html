@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>深读｜AnchorPoint</title>
+<style>
+:root {
+  --bg: #ffffff;
+  --ink: #1a1a1a;
+  --muted: #6b6b6b;
+  --line: #e6e6e6;
+  --line-soft: #f0f0f0;
+  --chip: #f3f4f6;
+  --accent: #2563eb;
+  --accent-soft: #eff6ff;
+  --card-pad: 1.1rem;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: #f5f5f4;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.wrap {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1rem 0.75rem 2.5rem;
+}
+.card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+.header {
+  padding: 1.25rem var(--card-pad) 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.55rem;
+  align-items: center;
+  margin-bottom: 0.65rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--chip);
+  color: #374151;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.badge.topic { background: #eff6ff; color: #1d4ed8; }
+.badge.arxiv a { color: inherit; text-decoration: none; }
+.badge.arxiv a:hover { text-decoration: underline; }
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.links {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.65rem;
+  align-items: center;
+}
+.qa-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+.qa-jump:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  text-decoration: none;
+}
+.links .ext-link {
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.links .ext-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.section {
+  padding: 1rem var(--card-pad) 1.05rem;
+  border-bottom: 1px solid var(--line);
+}
+.section:last-child { border-bottom: none; }
+.section h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+.section h3.sub {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: #111;
+}
+.section ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.section li { margin: 0.28rem 0; }
+.section p { margin: 0.35rem 0; }
+.section code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--line-soft);
+  padding: 0.05em 0.35em;
+  border-radius: 4px;
+}
+.section a { color: var(--accent); }
+details.fold {
+  border-bottom: 1px solid var(--line);
+  background: #fafafa;
+}
+details.fold:last-child { border-bottom: none; }
+details.fold > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0.95rem var(--card-pad);
+  font-size: 1.02rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  user-select: none;
+}
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after {
+  content: "展开";
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.12rem 0.55rem;
+  background: #fff;
+}
+details.fold[open] > summary::after { content: "收起"; }
+details.fold .fold-body {
+  padding: 0 var(--card-pad) 1.05rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* Paper Architecture Figure & Walkthrough Box */
+.arch-figure-box {
+  margin: 0.75rem 0 1.05rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.arch-figure-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+.arch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.arch-zoom-link {
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.arch-zoom-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.arch-img-wrap {
+  display: block;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  overflow: hidden;
+}
+.arch-img-wrap img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 4px;
+}
+.arch-walkthrough {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  background: #f8fafc;
+  border-left: 3px solid #2563eb;
+}
+.arch-walk-head {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e3a8a;
+  margin-bottom: 0.4rem;
+}
+.arch-walk-body ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.arch-walk-body li {
+  margin: 0.32rem 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.arch-walk-body p {
+  margin: 0.32rem 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.arch-cap-fold {
+  margin-top: 0.55rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.arch-cap-fold > summary {
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  color: #64748b;
+}
+.arch-cap-text {
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.65rem;
+  background: #f1f5f9;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+/* AI Paper Q&A Section */
+.qa-section {
+  padding: 1.15rem var(--card-pad) 1.25rem;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+}
+.qa-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  margin-bottom: 0.55rem;
+}
+.qa-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 720;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.qa-model-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.qa-paper-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #dbeafe;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 0.7rem;
+  max-width: 100%;
+  word-break: break-word;
+}
+.qa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.8rem;
+}
+.qa-chip {
+  appearance: none;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  border-radius: 999px;
+  padding: 0.28rem 0.7rem;
+  font-size: 12.5px;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+}
+.qa-chip:hover {
+  border-color: #2563eb;
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+.qa-messages {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 0.75rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 0.7rem;
+}
+.qa-msg {
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.qa-msg.assistant {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  align-self: flex-start;
+  width: 100%;
+}
+.qa-msg.user {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  align-self: flex-end;
+  max-width: 90%;
+}
+.qa-msg .qa-role {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+.qa-msg p { margin: 0.35rem 0; }
+.qa-msg p:first-child { margin-top: 0; }
+.qa-msg p:last-child { margin-bottom: 0; }
+.qa-msg ul, .qa-msg ol { margin: 0.35rem 0; padding-left: 1.2rem; }
+.qa-msg li { margin: 0.2rem 0; }
+.qa-msg h3, .qa-msg h4 { margin: 0.55rem 0 0.25rem; font-size: 0.95rem; }
+.qa-msg code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  background: #f1f5f9;
+  padding: 0.08em 0.35em;
+  border-radius: 4px;
+}
+.qa-msg pre {
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 12.5px;
+  margin: 0.45rem 0;
+}
+.qa-msg pre code { background: none; color: inherit; padding: 0; }
+.qa-msg table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5rem 0;
+  font-size: 13px;
+}
+.qa-msg th, .qa-msg td {
+  border: 1px solid #cbd5e1;
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+}
+.qa-msg th { background: #f1f5f9; font-weight: 600; }
+.qa-think-box {
+  margin-bottom: 0.45rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  padding: 0.3rem 0.55rem;
+  font-size: 12.5px;
+  color: #64748b;
+}
+.qa-think-box summary {
+  cursor: pointer;
+  font-weight: 600;
+  user-select: none;
+}
+.qa-think-content {
+  margin-top: 0.35rem;
+  white-space: pre-wrap;
+}
+.qa-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.qa-textarea {
+  width: 100%;
+  min-height: 3.4rem;
+  max-height: 9rem;
+  resize: vertical;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: #fff;
+}
+.qa-textarea:focus {
+  outline: 2px solid #bfdbfe;
+  border-color: #2563eb;
+}
+.qa-Controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.qa-opts {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.qa-opts label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+  user-select: none;
+}
+.qa-send-btn {
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 0.42rem 1rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.qa-send-btn:hover { background: #1d4ed8; }
+.qa-send-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+.footer-note {
+  margin-top: 0.85rem;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (min-width: 640px) {
+  body { font-size: 15.5px; }
+  h1 { font-size: 1.35rem; }
+  .wrap { padding-top: 1.5rem; }
+}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false},{left:'\\(',right:'\\)',display:false},{left:'\\[',right:'\\]',display:true}],throwOnError:false});"></script>
+</head>
+<body>
+<div class="wrap">
+<article class="card">
+<header class="header">
+<div class="meta"><span class="badge topic">导航</span><span class="badge arxiv"><a href="https://arxiv.org/abs/2612.30018" rel="noopener noreferrer" target="_blank">arXiv 2612.30018</a></span><span class="badge">深读</span></div>
+<h1>深读｜AnchorPoint</h1>
+<div class="links"><a href="#sec-method" class="qa-jump" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0">📐 原版模型结构图详解</a><a href="#paper-qa" class="qa-jump">🤖 向 AI 提问本篇论文</a><a href="https://arxiv.org/abs/2612.30018" class="ext-link" rel="noopener noreferrer" target="_blank">原文 ↗</a></div>
+</header>
+<section class="section"><h2>问题</h2><ul>
+<li>零样本目标导航不仅要“找到疑似目标”，还要判断它是否为指定实例并在正确位置停止；远距离、遮挡和相似物体容易造成误停，漏认真目标则会让探索无法结束。</li>
+<li>实例级任务尤其困难：HM3D 中 93.5% 的目标物体所在环境还包含至少一个同名物体，因此仅凭类别识别不足以完成实例 ImageNav 或 TextNav。</li>
+<li>现有零样本方法多用语义价值图、场景图、空间先验或语言模型优化探索，但目标验证、证据不足时的主动补观测，以及“验证对象是否就是最终到达对象”仍可能脱节。</li>
+<li>论文研究未知环境中的仿真与真机闭环导航：智能体接收 RGB-D 和位姿，使用冻结的预训练模型，不针对评测任务训练，统一处理 ObjectNav、实例 ImageNav 和 TextNav。</li>
+<li>作者目标是把候选接近、身份验证和停止提交显式解耦，在保持零样本、训练无关特性的同时，减少相似目标导致的误停并提高跨模态导航成功率与路径效率。</li>
+</ul></section><section class="section" id="sec-method"><h2>方法</h2><div class="arch-figure-box">
+  <div class="arch-figure-bar">
+    <span class="arch-badge">📐 论文原版模型结构图（Figure 1）</span>
+    <a href="/assets/figures/2612.30018.png" target="_blank" rel="noopener" class="arch-zoom-link" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2612.30018.png'">🔍 点击放大查看高清原图 ↗</a>
+  </div>
+  <a href="/assets/figures/2612.30018.png" target="_blank" rel="noopener" class="arch-img-wrap" onclick="if(location.pathname.indexOf('/paper-digest-cards/')===0)this.href='../assets/figures/2612.30018.png'">
+    <img src="/assets/figures/2612.30018.png" onerror="this.onerror=null;this.src='../assets/figures/2612.30018.png'" alt="AnchorPoint Figure 1 模型结构图" loading="lazy">
+  </a>
+  <div class="arch-walkthrough"><div class="arch-walk-head">🧭 模型结构图逐模块详解（AI 精读）</div><div class="arch-walk-body"><ul>
+<li><strong>输入与场景表征</strong>：系统接收多模态目标 $g$ 及模态 $m\!\in\!\{\mathrm{object,image,text}\}$，并融合逐时刻 RGB-D 观测 $(I_t,D_t)$ 与位姿 $p_t$，构建分楼层占据地图、前沿集合 $\mathcal F_t$ 和对象场景图 $\mathcal G_t$；图节点由 YOLOE 掩码、深度、SigLIP2 特征及房间标签聚合而成。</li>
+<li><strong>EDS 探索与候选选择</strong>：无追踪目标时，EDS 根据“类别—房间”熵自适应选择前沿排序准则，并利用类别条件楼层先验引导跨楼层探索；目标类别 $c$ 对应的场景图节点形成候选集，选中节点的位置被转化为航点，由冻结的 PointNav 策略执行。</li>
+<li><strong>CDA 观测获取与 TVC 验证</strong>：CDA 围绕候选体主动获取信息性视角，TVC 将证据判为确认匹配、可见矛盾或证据不足；对图像目标进一步结合深度支持的双视角一致性，验证两次观测是否对应同一物理实例。拒绝项被排除，不确定项保留并等待重访。</li>
+<li><strong>ACG 到达一致性与停止</strong>：确认候选后继续接近，动作空间为前进 $0.25\,\mathrm m$、旋转 $30^\circ$ 或 STOP。ACG 将身份判定锚定至其支持观测，仅当“确认”与距离不超过 $1\,\mathrm m$ 的几何到达指向同一目标时才允许停止，从而避免场景图更新造成错误承诺。</li>
+</ul></div></div>
+  <details class="arch-cap-fold"><summary>查看论文原图英文题注（Figure 1 Caption）</summary><div class="arch-cap-text">Zero-shot multimodal goal navigation. \method separates approach, verification, and stopping for object, image, and text goals, revisiting uncertain candidates before commitment. Real-robot evaluation yields 26/30 successes.</div></details>
+</div>
+<ul>
+<li>整体流程为“搜索候选→接近并采集证据→三态验证→确认到达后停止”：EDS 负责探索区域选择，CDA 主动接近或换视角，TVC 输出确认、拒绝或证据不足，ACG 最终检查验证、到达和目标一致性。</li>
+<li>系统维护分楼层占据地图、frontier 集合和物体中心场景图；场景图节点融合 YOLOE 分割、深度、SigLIP2 表征与房间标签，再由冻结的 PointNav 策略执行候选或 frontier 路点。</li>
+<li>EDS 根据目标类别在不同房间中的归一化熵切换搜索准则：分布集中的类别使用物体—房间上下文证据，中等熵类别侧重 frontier 覆盖与路径代价，高熵类别侧重目标与已观察区域的语义相似性；类别相关楼层先验同时决定何时提前换层。</li>
+<li>CDA 将运动本身作为证据采集过程：候选进入验证距离后才审查；<code>Uncertain</code> 触发其他视角的再观察，<code>Rejected</code> 记录位置、避免重复追逐，并降低后续搜索对同类物体线索的依赖。</li>
+<li>TVC 用环形标记把 VLM 的判断绑定到当前候选，要求基于可见属性输出 <code>Confirmed / Uncertain / Rejected</code>；不可见属性不能当作反证，拒绝必须来自明确视觉矛盾，不同物体上的证据也不能拼接成一次确认。</li>
+<li>ImageNav 额外通过 SuperPoint、LightGlue、观测深度和 PnP-RANSAC 估计参考图像视点，并要求来自两个不同智能体位置的估计在空间上达成共识，以降低重复纹理或单视角错误匹配造成的定位错误。</li>
+<li>ACG 只有在“有效确认、几何到达、当前目标与同一物理候选一致”同时成立时才允许 <code>STOP</code>；验证结论绑定到其来源观测和观测—物体关联，场景图节点合并、拆分或重新关联后，失去支持的结论会被作废。</li>
+<li>相对基线，AnchorPoint 没有重新训练导航策略或端到端骨干，而是在冻结模型、场景图和 PointNav 之上增加主动取证、三态验证及观测锚定的停止门控。</li>
+</ul></section><section class="section"><h2>实验与结果</h2><ul>
+<li>在 HM3D 实例级 ImageNav 上，AnchorPoint 达到 <strong>87.8% SR / 39.0% SPL</strong>；表中零样本对照 AnyImageNav 为 82.6% / 25.9%，AnchorPoint 在所列零样本方法中两项均最高。</li>
+<li>在 HM3D TextNav 上达到 <strong>46.8% SR / 20.6% SPL</strong>；明显高于表中 UniGoal 的 20.2% / 11.4%、MCNav 的 22.9% / 11.7% 和 Context-Nav 的 26.2% / 9.1%。这些均为论文汇总的已发表方法结果，并非统一代码库内重新训练得到的对照。</li>
+<li>ObjectNav 分别取得 MP3D <strong>54.0% / 21.5%</strong>、HM3D v1 <strong>71.6% / 41.6%</strong>、HM3D v2 <strong>80.7% / 41.2%</strong>、RoboTHOR <strong>74.9% / 37.7%</strong> 的 SR/SPL；其中 HM3D v1、HM3D v2 与 RoboTHOR 的 SPL 是表中所列无监督零样本方法最高值。</li>
+<li>受监督或任务训练方法不应与零样本结果混为一谈：例如 HM3D v2 上 FiLM-Nav 的 SR/SPL 为 77.0% / 41.3%，其 SPL 略高于 AnchorPoint 的 41.2%，但 FiLM-Nav 在表中不属于无监督或零样本方法。</li>
+<li>论文报告的消融结论是：验证模块减少提前停止，定向证据采集提高进入目标区域后的最终完成率，自适应搜索提高路径效率；当前提供的正文片段没有给出这些消融的具体数值，不能据此补写增益百分点。</li>
+<li>Unitree Go2 真机实验在三种目标模态上共完成 <strong>30 次中的 26 次</strong>；实验目标类别不出现在仿真基准类别中，说明系统具备一定的类别迁移能力，但原文片段未给出各模态分别的成功次数与置信区间。</li>
+</ul></section><section class="section"><h2>局限与可以继续做的</h2><ul>
+<li>当前提供的论文正文在 ACG 小节中途截断，未包含完整实验、消融和局限章节；因此无法核对真机场景数量、失败类型、各模块开销及完整消融数值，不能把摘要中的定性结论当作已量化证据。</li>
+<li>许多对比数字来自各方法已发表结果，而非相同感知骨干、计算预算和实现下的统一复现；“最高零样本”成立于表中所列方法及其报告协议，不能直接推出所有系统中的普遍优势。</li>
+<li>ImageNav 的几何确认依赖可靠深度、局部特征匹配、相机标定和位姿；低纹理、强重复纹理、动态遮挡、深度空洞或定位漂移可能同时破坏 PnP 共识与 ACG 的到达判断。可进一步按纹理密度、深度噪声和里程计漂移做分层压力测试。</li>
+<li>三态验证依赖冻结 VLM 对被标记候选及可见属性的判断，其误校准、提示敏感性和推理延迟在所给片段中未量化。可增加按候选类别统计的确认/拒绝混淆矩阵、<code>Uncertain</code> 重访次数、VLM 调用次数与端到端延迟。</li>
+<li>真机只有 30 次试验，且只报告总体 26 次成功，尚不足以判断跨建筑、跨光照、拥挤动态环境和长期运行的泛化。后续应扩大到多楼层、多建筑，并逐次记录失败发生在搜索、检测、验证、几何定位还是停止门控。</li>
+<li>可将“观测锚定结论”扩展成带不确定度的因子图：把目标身份、候选节点、支持视角和到达约束作为显式变量，在场景图合并或拆分后局部重算，而不是仅使相关 verdict 失效。</li>
+<li>对 Austin 可直接开展模块化消融：固定同一探索轨迹，分别关闭三态验证、二视角共识和 ACG，再报告“到达目标区域率、正确确认率、误停率、确认后成功停止率、SPL”，以区分搜索能力与提交可靠性。</li>
+</ul></section><details class="fold"><summary>实验设置</summary><div class="fold-body"><ul>
+<li>仿真任务：ObjectNav、实例级 ImageNav 和 TextNav；环境为未知场景，使用冻结预训练模型，不进行任务特定训练。</li>
+<li>观测与状态：每步输入 RGB-D 图像和智能体位姿。</li>
+<li>离散动作：前进 0.25 m、旋转 30°或 <code>STOP</code>。</li>
+<li>成功条件：在动作预算内，于目标 1 m 范围内停止。</li>
+<li>ObjectNav 目标为指定类别的任一有效实例；实例 ImageNav 和 TextNav 必须找到指定实例。</li>
+<li>HM3D ObjectNav v1 使用 2,000 个验证 episode，HM3D ObjectNav v2 使用 1,000 个，RoboTHOR 使用 1,800 个；表中说明成功距离均为 1 m。</li>
+<li>HM3D 实例 ImageNav、TextNav 及 MP3D ObjectNav 的 episode 数量未在所给正文片段中披露。</li>
+<li>感知与表示：YOLOE 分割，SigLIP2 嵌入，VLA-3D 对象及区域标注提供类别—房间先验；VLM 从图像或文本目标中抽取类别与上下文，并执行候选验证。</li>
+<li>控制：冻结的预训练 PointNav 策略执行选定路点；具体检查点名称和训练数据未在片段中披露。</li>
+<li>ImageNav 几何模块：SuperPoint 特征、LightGlue 匹配、观测深度反投影、PnP-RANSAC 与内点优化。</li>
+<li>两视角共识：来自不同智能体位置的两个可接受位姿估计，其参考视点定位需在 0.5 m 内一致。</li>
+<li>EDS 熵阈值：<code>H_c ≥ 0.65</code> 使用目标—区域相似度；<code>0.45 ≤ H_c &lt; 0.65</code> 使用 frontier 大小与路径代价；更低熵使用上下文证据。</li>
+<li>上下文权重：<code>ω_max=0.3</code>、<code>μ=0.4</code>、<code>τ=0.12</code>；拒绝自适应因子为 <code>a_t=max(0.05, 0.85^{n_t(c)})</code>。</li>
+<li>历史上下文证据统计 frontier 周围 3 m 内的观测。</li>
+<li>若至少两个替代候选与已确认候选的相似度差不超过 <code>δ_sim=0.05</code>，系统要求额外的区分性证据。</li>
+<li>ACG 各模态到达阈值介于 0.25–1 m；片段未披露每种模态对应的完整阈值表。</li>
+<li>真机平台：Unitree Go2 四足机器人，使用机载感知与定位；共 30 次试验，覆盖三种目标模态。具体传感器型号、场地规模及各模态试验分配未在片段中披露。</li>
+</ul></div></details><details class="fold"><summary>AI导读和推荐理由</summary><div class="fold-body"><ul>
+<li>推荐这篇的核心原因不是又提出一种 frontier 打分函数，而是把导航终止重新定义为“证据支持的闭环提交”：看见候选、确认身份和到达同一目标分别建模，直接针对零样本 GoalNav 最致命的误停问题。</li>
+<li>它还提供了一个统一的工程接口，使 ObjectNav、实例 ImageNav 与 TextNav 共享搜索、候选接近和停止框架，仅在目标验证及到达条件上保留模态差异。</li>
+</ul>
+<h3 class="sub">与现有VLN/SLAM对比</h3>
+<ul>
+<li>相对主流零样本 GoalNav 的语义价值图、frontier 排序或场景图路线，AnchorPoint 的主要增量位于“候选发现之后”：证据不足不会立即二分类，而是触发接近和换视角，将主动感知纳入导航闭环。</li>
+<li>相对依靠类别检测即可停止的 ObjectNav 方法，ACG 强制验证结论与来源观测、当前场景图节点及几何到达保持一致，更接近 SLAM 中“测量—地标关联—位姿约束”的一致性检查。</li>
+<li>相对传统 VLN 中由语言指令直接驱动轨迹或终止预测的范式，本文不是训练新的语言导航策略；VLM 主要负责目标解析和候选审查，底层仍由地图、frontier 和 PointNav 组成，工程上更模块化，但性能也会受各冻结组件误差累积影响。</li>
+<li>ImageNav 的双视角 PnP 共识比单帧语义相似或单次图像注册更强调几何可验证性；代价是需要深度、标定和足够稳定的局部特征对应，并增加重访路径与计算开销。</li>
+<li>与完整的概率 SLAM 后端相比，论文的观测锚定主要服务于目标 verdict 的有效性管理，并未在所给原文中展示联合优化相机轨迹、地图和目标身份；因此不应把它等同于新的 SLAM 算法。</li>
+</ul>
+<h3 class="sub">对Austin启发</h3>
+<ul>
+<li>在空间几何表示上，可把场景图节点从单一融合特征改成“物体假设＋支持观测集合＋相机位姿＋可见属性”的结构；节点合并时保留观测级 provenance，只有满足几何和语义一致性的证据才能迁移确认状态。</li>
+<li>在分层规划接口上，可明确拆成 <code>search(target prior)</code>、<code>acquire(candidate, missing evidence)</code>、<code>verify(candidate, observations)</code> 和 <code>commit(candidate, arrival)</code> 四个接口；底层控制器只接收局部目标，上层则根据三态结果决定重观察、排除或停止。</li>
+<li>在评测上，除 SR/SPL 外应增加误停率、真目标经过但未确认率、候选平均观察次数、从首次进入成功半径到最终停止的动作数，以及场景图重关联后失效 verdict 数量，从而定位系统究竟输在探索还是确认。</li>
+<li>在跨场景泛化上，可将类别—房间分布只作为搜索先验，不参与实例确认，并测试先验从 HM3D 迁移到真实建筑时的校准误差；当分布偏移明显时，在线更新房间先验，但保持原始图像或文本描述作为最终验证依据。</li>
+<li>可针对图像目标构建“语义相似但几何不一致”的困难负例，例如同款家具、重复墙面和镜像布局，比较单视角注册、双视角共识及带位姿不确定度的多视角因子图。</li>
+</ul>
+<h3 class="sub">一句话总结</h3>
+<p>新加坡国立大学提出的 AnchorPoint 以“接近—三态验证—观测锚定提交”统一零样本 Object/Image/Text GoalNav，在 HM3D 实例 ImageNav 和 TextNav 上分别达到 87.8%/39.0% 与 46.8%/20.6% 的 SR/SPL，并在 Unitree Go2 真机上完成 30 次试验中的 26 次。</p></div></details>
+<section id="paper-qa" class="qa-section" data-arxiv="2612.30018" data-title="AnchorPoint">
+  <div class="qa-head">
+    <h2 class="qa-title">🤖 AI 论文问答</h2>
+    <span class="qa-model-badge">AI</span>
+  </div>
+  <div class="qa-paper-pill">📌 默认选中本篇：2612.30018 · AnchorPoint</div>
+  <div class="qa-chips">
+    <button type="button" class="qa-chip" data-q="这篇论文的核心创新和解决的痛点是什么？">这篇论文的核心创新和解决的痛点是什么？</button>
+    <button type="button" class="qa-chip" data-q="请详细讲讲它的方法模块和公式原理">请详细讲讲它的方法模块和公式原理</button>
+    <button type="button" class="qa-chip" data-q="实验是怎么设计的，关键结果提升了多少？">实验是怎么设计的，关键结果提升了多少？</button>
+    <button type="button" class="qa-chip" data-q="跟 π0 / π0.5 等主流 VLA 相比有什么异同或启发？">跟 π0 / π0.5 等主流 VLA 相比有什么异同或启发？</button>
+  </div>
+  <div class="qa-messages" id="qa-messages">
+    <div class="qa-msg assistant">
+      <div class="qa-role">AI 论文助读</div>
+      <div class="qa-body">已默认选中本篇论文<strong>《AnchorPoint》</strong>（arXiv: 2612.30018）并加载全文深读上下文。可点击上方快捷问题或直接输入提问，我将基于本篇论文为你解答。</div>
+    </div>
+  </div>
+  <div class="qa-input-row">
+    <textarea id="qa-input" class="qa-textarea" rows="2" placeholder="围绕本篇论文提问（Enter 发送，Shift+Enter 换行）…"></textarea>
+    <div class="qa-Controls">
+      <div class="qa-opts">
+        <label><input type="checkbox" id="qa-think"> 深度思考</label>
+        <span id="qa-status">基于本篇深读与原文回答</span>
+      </div>
+      <button type="button" id="qa-send" class="qa-send-btn">提问</button>
+    </div>
+  </div>
+</section>
+</article>
+<footer class="foot"><p class="footer-note">论文深读卡片 · 主栏始终展开 · 实验设置 / AI导读可折叠 · 内置 AI 问答</p></footer>
+</div>
+<script>
+(function(){
+  const sec = document.getElementById('paper-qa');
+  if (!sec) return;
+  const arxivId = sec.getAttribute('data-arxiv') || '';
+  const paperTitle = sec.getAttribute('data-title') || document.title || '';
+  const msgBox = document.getElementById('qa-messages');
+  const inputEl = document.getElementById('qa-input');
+  const sendBtn = document.getElementById('qa-send');
+  const thinkChk = document.getElementById('qa-think');
+  const statusEl = document.getElementById('qa-status');
+
+  const API_URL = (location.hostname === '177.2.190.33' || location.hostname === '100.101.204.97')
+    ? '/api/paper-qa'
+    : 'http://177.2.190.33/api/paper-qa';
+
+  const KATEX_OPTS = {
+    delimiters: [
+      {left: '$$', right: '$$', display: true},
+      {left: '$', right: '$', display: false},
+      {left: '\\(', right: '\\)', display: false},
+      {left: '\\[', right: '\\]', display: true}
+    ],
+    throwOnError: false
+  };
+
+  function getCardContext() {
+    const clone = document.querySelector('.card') ? document.querySelector('.card').cloneNode(true) : document.body.cloneNode(true);
+    const qa = clone.querySelector('#paper-qa');
+    if (qa) qa.remove();
+    clone.querySelectorAll('script, style').forEach(el => el.remove());
+    return (clone.innerText || clone.textContent || '').trim().slice(0, 16000);
+  }
+
+  function escHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function renderMdWithMath(raw) {
+    if (!raw) return '';
+    const mathList = [];
+    const stash = (m) => {
+      const idx = mathList.length;
+      mathList.push(escHtml(m));
+      return '@@MATH_' + idx + '@@';
+    };
+    let s = String(raw)
+      .replace(/\$\$[\s\S]+?\$\$/g, stash)
+      .replace(/\\\[[\s\S]+?\\\]/g, stash)
+      .replace(/\$[^$\n]+?\$/g, stash)
+      .replace(/\\\([\s\S]+?\\\)/g, stash);
+
+    const codeList = [];
+    s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = codeList.length;
+      codeList.push('<pre><code>' + escHtml(code.replace(/\n$/, '')) + '</code></pre>');
+      return '@@CODE_' + idx + '@@';
+    });
+
+    s = escHtml(s);
+    s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+
+    const lines = s.split('\n');
+    const out = [];
+    let inUl = false;
+    let inTable = false;
+
+    const closeLists = () => {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (inTable) { out.push('</tbody></table>'); inTable = false; }
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const trim = ln.trim();
+      if (!trim) {
+        closeLists();
+        continue;
+      }
+      if (/^@@CODE_\d+@@$/.test(trim)) {
+        closeLists();
+        out.push(trim);
+        continue;
+      }
+      if (trim.startsWith('|') && trim.endsWith('|') && trim.split('|').length > 3) {
+        if (inUl) { out.push('</ul>'); inUl = false; }
+        const cells = trim.slice(1, -1).split('|').map(c => c.trim());
+        if (cells.every(c => /^[:\-]+$/.test(c))) {
+          continue;
+        }
+        if (!inTable) {
+          out.push('<table><thead><tr>' + cells.map(c => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>');
+          inTable = true;
+        } else {
+          out.push('<tr>' + cells.map(c => '<td>' + c + '</td>').join('') + '</tr>');
+        }
+        continue;
+      } else if (inTable) {
+        out.push('</tbody></table>');
+        inTable = false;
+      }
+      const hm = trim.match(/^(#{1,4})\s+(.*)/);
+      if (hm) {
+        closeLists();
+        out.push('<h4>' + hm[2] + '</h4>');
+        continue;
+      }
+      const lm = trim.match(/^(?:[-*•]|\d+\.)\s+(.*)/);
+      if (lm) {
+        if (!inUl) { out.push('<ul>'); inUl = true; }
+        out.push('<li>' + lm[1] + '</li>');
+        continue;
+      }
+      closeLists();
+      out.push('<p>' + trim + '</p>');
+    }
+    closeLists();
+
+    let html = out.join('\n');
+    codeList.forEach((c, idx) => {
+      html = html.replace('@@CODE_' + idx + '@@', () => c);
+    });
+    mathList.forEach((m, idx) => {
+      html = html.replace('@@MATH_' + idx + '@@', () => m);
+    });
+    return html;
+  }
+
+  function typesetEl(el) {
+    if (window.renderMathInElement && el) {
+      try { window.renderMathInElement(el, KATEX_OPTS); } catch (e) {}
+    }
+  }
+
+  const history = [];
+  let busy = false;
+
+  function appendMsg(role, label, initialHtml) {
+    const wrap = document.createElement('div');
+    wrap.className = 'qa-msg ' + role;
+    const roleDiv = document.createElement('div');
+    roleDiv.className = 'qa-role';
+    roleDiv.textContent = label;
+    const bodyDiv = document.createElement('div');
+    bodyDiv.className = 'qa-body';
+    bodyDiv.innerHTML = initialHtml || '';
+    wrap.appendChild(roleDiv);
+    wrap.appendChild(bodyDiv);
+    msgBox.appendChild(wrap);
+    msgBox.scrollTop = msgBox.scrollHeight;
+    return { wrap, bodyDiv };
+  }
+
+  async function askQuestion(questionText) {
+    const q = (questionText || inputEl.value || '').trim();
+    if (!q || busy) return;
+    busy = true;
+    sendBtn.disabled = true;
+    inputEl.value = '';
+
+    const userBubble = appendMsg('user', '你', '<p>' + escHtml(q) + '</p>');
+    typesetEl(userBubble.bodyDiv);
+    history.push({ role: 'user', content: q });
+
+    const enableThinking = !!(thinkChk && thinkChk.checked);
+    const botBubble = appendMsg('assistant', 'AI', '<p style="color:#64748b">正在基于本篇论文思考回答…</p>');
+    statusEl.textContent = 'AI 正在回答…';
+
+    try {
+      const resp = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          arxiv_id: arxivId,
+          title: paperTitle,
+          context: getCardContext(),
+          messages: history.slice(-8),
+          enable_thinking: enableThinking,
+          stream: true
+        })
+      });
+
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error('HTTP ' + resp.status + ': ' + errText.slice(0, 200));
+      }
+
+      const ctype = resp.headers.get('content-type') || '';
+      if (ctype.includes('text/event-stream') && resp.body) {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buf = '';
+        let answerAcc = '';
+        let reasonAcc = '';
+        let lastRender = 0;
+
+        const renderNow = (force) => {
+          const now = Date.now();
+          if (!force && now - lastRender < 120) return;
+          lastRender = now;
+          let html = '';
+          if (reasonAcc) {
+            html += '<details class="qa-think-box"' + (answerAcc ? '' : ' open') + '><summary>💭 思考过程</summary><div class="qa-think-content">' + escHtml(reasonAcc) + '</div></details>';
+          }
+          const cleanedAns = answerAcc.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+          html += renderMdWithMath(cleanedAns || (reasonAcc ? '' : '…'));
+          botBubble.bodyDiv.innerHTML = html;
+          typesetEl(botBubble.bodyDiv);
+          msgBox.scrollTop = msgBox.scrollHeight;
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop() || '';
+          for (const part of parts) {
+            for (const line of part.split('\n')) {
+              const t = line.trim();
+              if (!t.startsWith('data:')) continue;
+              const d = t.slice(5).trim();
+              if (d === '[DONE]') continue;
+              try {
+                const pkt = JSON.parse(d);
+                if (pkt.error) throw new Error(pkt.error);
+                if (pkt.delta) answerAcc += pkt.delta;
+                if (pkt.reasoning_delta) reasonAcc += pkt.reasoning_delta;
+                renderNow(false);
+              } catch (e) {
+                if (e.message && !e.message.includes('JSON')) throw e;
+              }
+            }
+          }
+        }
+        renderNow(true);
+        const finalAns = answerAcc.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        if (finalAns) {
+          history.push({ role: 'assistant', content: finalAns });
+        }
+      } else {
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || '请求失败');
+        let html = '';
+        if (data.reasoning) {
+          html += '<details class="qa-think-box"><summary>💭 思考过程</summary><div class="qa-think-content">' + escHtml(data.reasoning) + '</div></details>';
+        }
+        html += renderMdWithMath(data.answer || '');
+        botBubble.bodyDiv.innerHTML = html;
+        typesetEl(botBubble.bodyDiv);
+        if (data.answer) {
+          history.push({ role: 'assistant', content: data.answer });
+        }
+      }
+      statusEl.textContent = '回答完成 · 基于本篇论文';
+    } catch (err) {
+      const isHttpsMixed = location.protocol === 'https:' && API_URL.startsWith('http://');
+      const jpCardUrl = 'http://177.2.190.33/cards/' + encodeURIComponent(arxivId) + '.html#paper-qa';
+      botBubble.bodyDiv.innerHTML = '<p style="color:#dc2626">调用 AI 失败：' + escHtml(err.message || String(err)) + '</p>' +
+        (isHttpsMixed ? '<p style="font-size:12.5px">提示：当前页面为 HTTPS，浏览器可能拦截对 HTTP 问答接口的直接请求。请访问 <a href="' + jpCardUrl + '">JP 节点卡片页 (' + jpCardUrl + ')</a> 直接提问。</p>' : '');
+      statusEl.textContent = '请求出错，请重试';
+    } finally {
+      busy = false;
+      sendBtn.disabled = false;
+      msgBox.scrollTop = msgBox.scrollHeight;
+    }
+  }
+
+  sendBtn.addEventListener('click', () => askQuestion());
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      askQuestion();
+    }
+  });
+  sec.querySelectorAll('.qa-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const q = btn.getAttribute('data-q') || btn.textContent;
+      askQuestion(q);
+    });
+  });
+})();
+</script>
+</body>
+</html>
